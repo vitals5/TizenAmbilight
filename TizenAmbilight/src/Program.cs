@@ -637,13 +637,13 @@ namespace TizenAmbilight
                         // the YUV average and the colour matrix now happen once per ZONE, not once
                         // per pixel.
                         int curRevV = Volatile.Read(ref _configRevision);
-                        if (layout == null || layout.Total != cfg.ZoneCount || st.LastDims != dims || layoutRev != curRevV)
+                        string curDims = dims ?? st.LastDims ?? (vr.W + "x" + vr.H);
+                        if (layout == null || layout.Total != cfg.ZoneCount || st.LastDims != curDims || layoutRev != curRevV)
                         {
                             layout = new ZoneLayout(vr.W, vr.H, cfg.ZoneCount, cfg.BandFrac, cfg.Edges, cfg.LedsTop, cfg.LedsRight, cfg.LedsBottom, cfg.LedsLeft, cfg.BandPx);
                             layoutRev = curRevV;
-                            _liveLayout = layout;
-                            smoothed = null;
-                            st.LastDims = dims;
+                            _liveLayout = layout; smoothed = null;
+                            st.LastDims = curDims;
                             L("zone layout: " + layout.Describe());
                         }
                         // ---- letterbox detection, with hysteresis ----

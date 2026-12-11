@@ -7,8 +7,9 @@
 <style>
 :root{--bg:#0f1218;--card:#171c26;--bd:#283142;--tx:#e6edf5;--mut:#93a1b5;--acc:#3b82f6;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px}
-.wrap{max-width:1040px;margin:0 auto;display:grid;gap:12px}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px}
+.wrap{max-width:1040px;width:100%;margin:0 auto;display:grid;gap:12px}
+.stack{display:grid;gap:12px;width:100%}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;width:100%;min-width:0}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 h1{font-size:18px;margin:0;display:flex;align-items:center;gap:8px}
 h2{font-size:14px;margin:0 0 10px;color:#cbd5e1;text-transform:uppercase;letter-spacing:.04em}
@@ -24,8 +25,9 @@ button{cursor:pointer;border:1px solid var(--bd);background:#222a38;color:var(--
 button:hover{border-color:#4b5b78}button.prim{background:var(--acc);border-color:var(--acc);color:#fff}
 button.on{background:rgba(34,197,94,.2);border-color:var(--ok);color:var(--ok)}button.warn{background:rgba(245,158,11,.2);border-color:var(--warn);color:var(--warn)}button.dng{background:rgba(239,68,68,.16);border-color:var(--err);color:#fca5a5}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:10px}
-label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}
-label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--tx);padding-top:16px}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut);min-width:0}
+label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--tx);align-self:end;min-height:34px;padding-top:0}
+code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;color:#b8c7dc}
 input,select{width:100%;background:#0e1218;border:1px solid var(--bd);border-radius:6px;padding:6px 8px;color:var(--tx);font:inherit}
 input[type=checkbox]{width:16px;height:16px;accent-color:var(--acc)}
 .hint{font-size:12px;color:var(--mut);margin-top:6px}.hint.warn{color:var(--warn)}
@@ -61,13 +63,13 @@ summary{cursor:pointer;font-weight:600;color:#cbd5e1}
     <div class="hint" id="outNote">–</div>
   </div>
 
-  <form id="cfgForm" class="wrap" onsubmit="event.preventDefault();saveCfg()">
+  <form id="cfgForm" class="stack" onsubmit="event.preventDefault();saveCfg()">
     <div class="card">
       <h2>WLED &amp; Verbindung</h2>
       <div class="grid">
-        <label>WLED IP (<code>wledIp</code>)<input name="wledIp" placeholder="z. B. 192.168.178.50"></label>
-        <label>WLED Port (<code>wledPort</code>)<input name="wledPort" type="number" min="1" max="65535"></label>
-        <label>DRGB Timeout s (<code>wledTimeout</code>)<input name="wledTimeout" type="number" min="1" max="255"></label>
+        <label><span>WLED IP (<code>wledIp</code>)</span><input name="wledIp" placeholder="z. B. 192.168.178.50"></label>
+        <label><span>WLED Port (<code>wledPort</code>)</span><input name="wledPort" type="number" min="1" max="65535"></label>
+        <label><span>DRGB Timeout s (<code>wledTimeout</code>)</span><input name="wledTimeout" type="number" min="1" max="255"></label>
         <label class="chk"><input name="outputEnabled" type="checkbox"><span>UDP-Ausgabe aktiv (<code>outputEnabled</code>)</span></label>
       </div>
     </div>
@@ -75,12 +77,12 @@ summary{cursor:pointer;font-weight:600;color:#cbd5e1}
     <div class="card">
       <h2>LED-Geometrie &amp; Mapping</h2>
       <div class="grid">
-        <label>Oben (<code>ledsTop</code>)<input name="ledsTop" type="number" min="0" max="490" oninput="updGeom()"></label>
-        <label>Rechts (<code>ledsRight</code>)<input name="ledsRight" type="number" min="0" max="490" oninput="updGeom()"></label>
-        <label>Unten (<code>ledsBottom</code>)<input name="ledsBottom" type="number" min="0" max="490" oninput="updGeom()"></label>
-        <label>Links (<code>ledsLeft</code>)<input name="ledsLeft" type="number" min="0" max="490" oninput="updGeom()"></label>
-        <label>Gesamt-LEDs (<code>ledCount</code>, 0=Auto)<input name="ledCount" type="number" min="0" max="490"></label>
-        <label>Start-Offset (<code>mapOffset</code>)<input name="mapOffset" type="number" min="-4096" max="4096"></label>
+        <label><span>Oben (<code>ledsTop</code>)</span><input name="ledsTop" type="number" min="0" max="490" oninput="updGeom()"></label>
+        <label><span>Rechts (<code>ledsRight</code>)</span><input name="ledsRight" type="number" min="0" max="490" oninput="updGeom()"></label>
+        <label><span>Unten (<code>ledsBottom</code>)</span><input name="ledsBottom" type="number" min="0" max="490" oninput="updGeom()"></label>
+        <label><span>Links (<code>ledsLeft</code>)</span><input name="ledsLeft" type="number" min="0" max="490" oninput="updGeom()"></label>
+        <label><span>Gesamt-LEDs (<code>ledCount</code>, 0=Auto)</span><input name="ledCount" type="number" min="0" max="490"></label>
+        <label><span>Start-Offset (<code>mapOffset</code>)</span><input name="mapOffset" type="number" min="-4096" max="4096"></label>
         <label class="chk"><input name="mapReverse" type="checkbox"><span>Gegen Uhrzeigersinn (<code>mapReverse</code>)</span></label>
         <label class="chk"><input name="edgeTop" type="checkbox"><span>Kante Oben (<code>edgeTop</code>)</span></label>
         <label class="chk"><input name="edgeRight" type="checkbox"><span>Kante Rechts (<code>edgeRight</code>)</span></label>
@@ -93,10 +95,10 @@ summary{cursor:pointer;font-weight:600;color:#cbd5e1}
     <div class="card">
       <h2>Randerfassung &amp; Schwarzbalken</h2>
       <div class="grid">
-        <label>Randbreite px (<code>bandPx</code>, 0=Auto)<input name="bandPx" type="number" min="0" max="300"></label>
-        <label>Randanteil (<code>bandFrac</code>)<input name="bandFrac" type="number" step="0.01" min="0.01" max="0.5"></label>
-        <label>Balken-Schwelle (<code>barThresh</code>)<input name="barThresh" type="number" min="17" max="80"></label>
-        <label>Balken-Hold Frames (<code>barHold</code>)<input name="barHold" type="number" min="1" max="90"></label>
+        <label><span>Randbreite px (<code>bandPx</code>, 0=Auto)</span><input name="bandPx" type="number" min="0" max="300"></label>
+        <label><span>Randanteil (<code>bandFrac</code>)</span><input name="bandFrac" type="number" step="0.01" min="0.01" max="0.5"></label>
+        <label><span>Balken-Schwelle (<code>barThresh</code>)</span><input name="barThresh" type="number" min="17" max="80"></label>
+        <label><span>Balken-Hold Frames (<code>barHold</code>)</span><input name="barHold" type="number" min="1" max="90"></label>
         <label class="chk"><input name="bars" type="checkbox"><span>Schwarzbalken-Erkennung (<code>bars</code>)</span></label>
         <label class="chk"><input name="barRows" type="checkbox"><span>Oben/Unten Letterbox (<code>barRows</code>)</span></label>
       </div>
@@ -105,22 +107,22 @@ summary{cursor:pointer;font-weight:600;color:#cbd5e1}
     <div class="card">
       <h2>Bild, HDR &amp; Farben</h2>
       <div class="grid">
-        <label>HDR-Modus (<code>hdr</code>)<select name="hdr"><option value="0">0 – SDR BT.709</option><option value="1">1 – HDR PQ</option><option value="2">2 – Auto</option></select></label>
-        <label>Farbraum-Range (<code>range</code>)<select name="range"><option value="0">0 – Auto</option><option value="1">1 – Full (0–255)</option><option value="2">2 – Limited (16–235)</option></select></label>
-        <label>HDR Peak Nits (<code>peak</code>)<input name="peak" type="number" step="1" min="100" max="4000"></label>
-        <label>Gamma manuell (<code>gamma</code>)<input name="gamma" type="number" step="0.05" min="1" max="4"></label>
-        <label>Gamma Min (<code>gammaMin</code>)<input name="gammaMin" type="number" step="0.05" min="0.5" max="3"></label>
-        <label>Gamma Max (<code>gammaMax</code>)<input name="gammaMax" type="number" step="0.05" min="0.5" max="4"></label>
-        <label>Adapt-Tau s (<code>adaptTau</code>)<input name="adaptTau" type="number" step="0.1" min="0.2" max="60"></label>
-        <label>Sättigung (<code>saturation</code>)<input name="saturation" type="number" step="0.05" min="0" max="4"></label>
-        <label>Gain (<code>gain</code>)<input name="gain" type="number" step="0.05" min="0.1" max="8"></label>
-        <label>Black-Crush (<code>black</code>)<input name="black" type="number" step="0.5" min="0" max="200"></label>
-        <label>Floor (<code>floor</code>)<input name="floor" type="number" step="0.5" min="0" max="255"></label>
-        <label>ChromaFade Lo (<code>chromaFadeLo</code>)<input name="chromaFadeLo" type="number" step="1" min="0" max="255"></label>
-        <label>ChromaFade Hi (<code>chromaFadeHi</code>)<input name="chromaFadeHi" type="number" step="1" min="0" max="255"></label>
-        <label>Weiß Rot (<code>whiteR</code>)<input name="whiteR" type="number" step="0.02" min="0.1" max="4"></label>
-        <label>Weiß Grün (<code>whiteG</code>)<input name="whiteG" type="number" step="0.02" min="0.1" max="4"></label>
-        <label>Weiß Blau (<code>whiteB</code>)<input name="whiteB" type="number" step="0.02" min="0.1" max="4"></label>
+        <label><span>HDR-Modus (<code>hdr</code>)</span><select name="hdr"><option value="0">0 – SDR BT.709</option><option value="1">1 – HDR PQ</option><option value="2">2 – Auto</option></select></label>
+        <label><span>Farbraum-Range (<code>range</code>)</span><select name="range"><option value="0">0 – Auto</option><option value="1">1 – Full (0–255)</option><option value="2">2 – Limited (16–235)</option></select></label>
+        <label><span>HDR Peak Nits (<code>peak</code>)</span><input name="peak" type="number" step="1" min="100" max="4000"></label>
+        <label><span>Gamma manuell (<code>gamma</code>)</span><input name="gamma" type="number" step="0.05" min="1" max="4"></label>
+        <label><span>Gamma Min (<code>gammaMin</code>)</span><input name="gammaMin" type="number" step="0.05" min="0.5" max="3"></label>
+        <label><span>Gamma Max (<code>gammaMax</code>)</span><input name="gammaMax" type="number" step="0.05" min="0.5" max="4"></label>
+        <label><span>Adapt-Tau s (<code>adaptTau</code>)</span><input name="adaptTau" type="number" step="0.1" min="0.2" max="60"></label>
+        <label><span>Sättigung (<code>saturation</code>)</span><input name="saturation" type="number" step="0.05" min="0" max="4"></label>
+        <label><span>Gain (<code>gain</code>)</span><input name="gain" type="number" step="0.05" min="0.1" max="8"></label>
+        <label><span>Black-Crush (<code>black</code>)</span><input name="black" type="number" step="0.5" min="0" max="200"></label>
+        <label><span>Floor (<code>floor</code>)</span><input name="floor" type="number" step="0.5" min="0" max="255"></label>
+        <label><span>ChromaFade Lo (<code>chromaFadeLo</code>)</span><input name="chromaFadeLo" type="number" step="1" min="0" max="255"></label>
+        <label><span>ChromaFade Hi (<code>chromaFadeHi</code>)</span><input name="chromaFadeHi" type="number" step="1" min="0" max="255"></label>
+        <label><span>Weiß Rot (<code>whiteR</code>)</span><input name="whiteR" type="number" step="0.02" min="0.1" max="4"></label>
+        <label><span>Weiß Grün (<code>whiteG</code>)</span><input name="whiteG" type="number" step="0.02" min="0.1" max="4"></label>
+        <label><span>Weiß Blau (<code>whiteB</code>)</span><input name="whiteB" type="number" step="0.02" min="0.1" max="4"></label>
         <label class="chk"><input name="hdrLinear" type="checkbox"><span>Linear HDR (<code>hdrLinear</code>)</span></label>
         <label class="chk"><input name="gamut" type="checkbox"><span>BT.2020→709 (<code>gamut</code>)</span></label>
         <label class="chk"><input name="adaptiveGamma" type="checkbox"><span>Adaptives Gamma (<code>adaptiveGamma</code>)</span></label>
@@ -130,29 +132,29 @@ summary{cursor:pointer;font-weight:600;color:#cbd5e1}
     <div class="card">
       <h2>Glättung, Dynamik &amp; Leistung</h2>
       <div class="grid">
-        <label>Alpha (<code>alpha</code>)<input name="alpha" type="number" step="0.02" min="0.02" max="1"></label>
-        <label>Alpha Fast (<code>alphaFast</code>)<input name="alphaFast" type="number" step="0.02" min="0.02" max="1"></label>
-        <label>Schnitt-Schwelle (<code>alphaCut</code>)<input name="alphaCut" type="number" step="1" min="0" max="200"></label>
-        <label>Spatial Blend (<code>spatial</code>)<input name="spatial" type="number" step="0.05" min="0" max="1"></label>
-        <label>Punch (<code>punch</code>)<input name="punch" type="number" step="0.05" min="0" max="1"></label>
-        <label>Punch Frames (<code>punchFrames</code>)<input name="punchFrames" type="number" min="0" max="60"></label>
-        <label>Stale Timeout ms (<code>staleMs</code>)<input name="staleMs" type="number" step="100" min="0"></label>
-        <label>Stale Dimmfaktor (<code>staleLevel</code>)<input name="staleLevel" type="number" step="0.05" min="0" max="1"></label>
-        <label>Ziel-FPS (<code>targetFps</code>, 0=max)<input name="targetFps" type="number" min="0" max="120"></label>
-        <label>Zonen-Stride (<code>zoneSample</code>)<input name="zoneSample" type="number" min="1" max="8"></label>
+        <label><span>Alpha (<code>alpha</code>)</span><input name="alpha" type="number" step="0.02" min="0.02" max="1"></label>
+        <label><span>Alpha Fast (<code>alphaFast</code>)</span><input name="alphaFast" type="number" step="0.02" min="0.02" max="1"></label>
+        <label><span>Schnitt-Schwelle (<code>alphaCut</code>)</span><input name="alphaCut" type="number" step="1" min="0" max="200"></label>
+        <label><span>Spatial Blend (<code>spatial</code>)</span><input name="spatial" type="number" step="0.05" min="0" max="1"></label>
+        <label><span>Punch (<code>punch</code>)</span><input name="punch" type="number" step="0.05" min="0" max="1"></label>
+        <label><span>Punch Frames (<code>punchFrames</code>)</span><input name="punchFrames" type="number" min="0" max="60"></label>
+        <label><span>Stale Timeout ms (<code>staleMs</code>)</span><input name="staleMs" type="number" step="100" min="0"></label>
+        <label><span>Stale Dimmfaktor (<code>staleLevel</code>)</span><input name="staleLevel" type="number" step="0.05" min="0" max="1"></label>
+        <label><span>Ziel-FPS (<code>targetFps</code>, 0=max)</span><input name="targetFps" type="number" min="0" max="120"></label>
+        <label><span>Zonen-Stride (<code>zoneSample</code>)</span><input name="zoneSample" type="number" min="1" max="8"></label>
       </div>
     </div>
 
     <details class="card">
       <summary>Erweitert &amp; Diagnose</summary>
       <div class="grid" style="margin-top:10px">
-        <label>Backend (<code>captureBackend</code>)<select name="captureBackend"><option value="video_plane">video_plane</option><option value="ppi">ppi</option><option value="file">file</option></select></label>
-        <label>PPI Zonen (<code>ppiZones</code>)<input name="ppiZones" type="number" min="4" max="73"></label>
-        <label>PPI Settle ms (<code>ppiSettleMs</code>)<input name="ppiSettleMs" type="number" min="-1" max="200"></label>
-        <label>HTTP API Port (<code>apiPort</code>)<input name="apiPort" type="number" min="0" max="65535"></label>
-        <label>Control URL (<code>controlUrl</code>)<input name="controlUrl"></label>
-        <label>Probe Endpoint (<code>probeEndpoint</code>)<input name="probeEndpoint"></label>
-        <label>Stats Intervall s (<code>statsIntervalSec</code>)<input name="statsIntervalSec" type="number" min="1"></label>
+        <label><span>Backend (<code>captureBackend</code>)</span><select name="captureBackend"><option value="video_plane">video_plane</option><option value="ppi">ppi</option><option value="file">file</option></select></label>
+        <label><span>PPI Zonen (<code>ppiZones</code>)</span><input name="ppiZones" type="number" min="4" max="73"></label>
+        <label><span>PPI Settle ms (<code>ppiSettleMs</code>)</span><input name="ppiSettleMs" type="number" min="-1" max="200"></label>
+        <label><span>HTTP API Port (<code>apiPort</code>)</span><input name="apiPort" type="number" min="0" max="65535"></label>
+        <label><span>Control URL (<code>controlUrl</code>)</span><input name="controlUrl"></label>
+        <label><span>Probe Endpoint (<code>probeEndpoint</code>)</span><input name="probeEndpoint"></label>
+        <label><span>Stats Intervall s (<code>statsIntervalSec</code>)</span><input name="statsIntervalSec" type="number" min="1"></label>
       </div>
       <div class="row" style="margin-top:12px"><div class="hint">Rohdaten (<code>/api/status</code>)</div></div>
       <pre id="rawJson">–</pre>
