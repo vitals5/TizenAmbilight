@@ -39,6 +39,7 @@ phone's HDR recording to standard dynamic range, audio removed).*
 
 ## Contents
 
+- [Tizen v5.5 Fork Features & Built-in Web UI](#tizen-v55-fork-features--built-in-web-ui)
 - [Compatibility](#compatibility)
 - [DRM content](#drm-content)
 - [What you need](#what-you-need)
@@ -50,6 +51,25 @@ phone's HDR recording to standard dynamic range, audio removed).*
 - [How it works](#how-it-works)
 - [Contributing and device reports](#contributing)
 - [Security](#security) · [Credits](#credits) · [License](#license)
+
+## Tizen v5.5 Fork Features & Built-in Web UI
+
+This repository tracks the **Tizen v5.5 (2020 models)** fork (`v17`, `TargetFramework: tizen60`, `api-version="5.5"`) verified on a **Samsung `GQ65Q95TCTXZG`** (2020 Q95T, partner certificate, cold-boot `on-boot` autostart, `720×540` packed NV12 capture). All runtime configuration works directly on the TV without PC helper scripts or TPK rebuilds.
+
+![TizenAmbilight built-in Web UI with live TV-perimeter LED preview](docs/media/webui-preview.jpg)
+
+* **Built-in Browser Web UI (`http://<tv-ip>:8765/` or `/ui`):**
+  * **Live TV-perimeter LED canvas:** Displays every LED around the actual TV rectangle (`top` L→R, `right` T→B, `bottom` R→L, `left` B→T) in real time, highlighting the physical start (`LED 0 ↻` / `↺`) based on `mapOffset` and `mapReverse`, with hover details (`LED #`, edge slot, zone index, hex color), active-picture black-bar bounds, and a 1-click toggle between **TV View** and **WLED Strip Order (from LED 0)**.
+  * **Live 4-Edge Test Pattern preview:** Activating the test pattern (`Top=Red`, `Right=Green`, `Bottom=Blue`, `Left=Yellow`) renders directly on the rectangle preview as well as on the physical strip.
+  * **Quick Actions & Full Config Form:** Toggle `outputEnabled`, pause/resume capture cleanly before redeploying, switch test pattern, trigger WLED `blackout`, reset runtime settings, and edit all parameters in the browser.
+* **Embedded HTTP REST API & Persistent On-TV Config (port `8765`, `apiPort`):**
+  * `GET /` serves the Web UI for browsers (`Accept: text/html`) or JSON health (`ok`, `app`, `version`, `model`, `api_port`) for API clients like [vitals5/ha-tizen-ambilight](https://github.com/vitals5/ha-tizen-ambilight).
+  * `GET /ui` (and `/index.html`) always serves the Web UI; `GET /api/health` always returns JSON health.
+  * `GET /api/status` returns live FPS, timings, backend, detected black bars, `map_offset`, `map_reverse`, `zone_sample_hex`, and full per-zone hex colors (`zone_colors_hex`).
+  * `GET /api/config` and `POST|PUT|PATCH /api/config` read and atomically persist flat JSON partial patches to `<StateDir>/settings.json` (layered over bundled `res/config.json`) with live layout reload.
+  * `POST /api/action` supports `pause`, `run`, `test_on`, `test_off`, `blackout`, and `reset_config`.
+* **Explicit Per-Side LED Counts (`ledsTop`, `ledsRight`, `ledsBottom`, `ledsLeft`):** Overrides the 4:3 video-plane auto-split so exact physical strip geometry (up to 490 DRGB LEDs total; `0` omits an edge cleanly) maps 1:1.
+* **Configurable Border Sampling Depth (`bandPx`) & Black-Bar Remapping:** Sets a fixed inward border width in capture-plane pixels (`bandPx`, `0` = automatic `bandFrac`) and remaps top/bottom/side sampling inside the active picture when `bars` / `barRows` detect letterbox or pillarbox black bars.
 
 ## Compatibility
 
@@ -63,7 +83,7 @@ that TV. Other models are untested, not known to fail.
 | 2026 | 10.0 | ❔ Untested on 2026 models |
 | 2022–2024 | 6.5–8.0 | ⚠️ One report: a 2023 S90C (`QE77S90CATXXH`, Tizen 8.0, partner certificate) runs the `tizen90` build, Full-frame capture works through the bundled `libtzcapturec` stub (see [development](docs/development.md#tizen-8-capture-stub)); the hardware sampler covers DRM-protected video. Earlier builds had the sampler only (12 spots, release 1.0.2 / build v7 or later). A 2023 Crystal UHD (`TU65CU8005KXXC`, partner certificate, [#5](https://github.com/RitwickVerma/TizenAmbilight/issues/5), [#8](https://github.com/RitwickVerma/TizenAmbilight/issues/8)) captures the video plane at ~12.5 fps, but its hardware sampler does not start (`ppi_ve_get_rgb_measure_condition rc=-1`, 0 slots), so the strip goes dark during DRM playback. Other models untested. |
 | 2021 | 6.0 | ❌ One report (QN90A, [#2](https://github.com/RitwickVerma/TizenAmbilight/issues/2)): starts only after retargeting to `tizen80`; the video-plane call exists with the documented layout but returns `rc=-95`. Was the build signed partner? Open question. |
-| 2020 | 5.5 | ✅ One report: a 2020 TU7000 (`UA55TU7000`, partner certificate) works after retargeting to `tizen60` (csproj `TargetFramework` and manifest `api-version` 5.5); the `tizen90` build is refused with install error [118,-4]. Full-frame video-plane capture at ~60 fps (`targetFps` 60), including HDMI sources and the TV's own Netflix/YouTube. The plane is SDR (`hdr` 0), 720x540 packed, with letterbox bars in it (`barRows` 1); it needs the 0x0 plane-size fix. |
+| 2020 | 5.5 | ✅ Verified on **2020 Q95T (`GQ65Q95TCTXZG`, this fork `v17`)** and **TU7000 (`UA55TU7000`)** after retargeting to `tizen60` (csproj `TargetFramework` and manifest `api-version` 5.5) and signing with a partner certificate (`on-boot` autostart works with partner cert; `tizen90` fails with [118,-4]). Full-frame `720×540` packed NV12 capture at ~14–19 fps (or ~60 fps on TU7000 with `targetFps` 60), including HDMI sources and built-in apps. Note: Q95T uses a 4:3 (`720×540`) PQ HDR video plane (`hdr` 1), so explicit `ledsTop`/`ledsRight`/`ledsBottom`/`ledsLeft` is recommended over proportional auto-splitting. |
 | 2019 and older | ≤ 5.0 | ❌ Unknown, probably not without porting work. Untested. |
 
 What the app needs from the TV:
@@ -203,20 +223,24 @@ after a cold boot, see [Troubleshooting](#troubleshooting).
 
 ## Configuration
 
-For a strip on only some edges (including bottom only), configure `edgeTop`,
-`edgeRight`, `edgeBottom` and `edgeLeft` in `config.json`. All default to enabled.
+You can configure all settings live from any browser on your LAN at `http://<tv-ip>:8765/` (or via `POST /api/config` / [Home Assistant](https://github.com/vitals5/ha-tizen-ambilight)), which saves changes persistently to `<StateDir>/settings.json` layered over bundled `config.json`.
+
+For a strip on only some edges (including bottom only), configure `edgeTop`, `edgeRight`, `edgeBottom` and `edgeLeft` — or set exact LED counts per edge (`ledsTop`, `ledsRight`, `ledsBottom`, `ledsLeft`) and optional fixed pixel border width (`bandPx`). All edges default to enabled.
 See [choosing the installed edges](docs/configuration.md#choosing-the-installed-edges).
 
 
-Settings live in `config.json`, which is bundled into the app when it is built or installed. The
-essentials:
+Settings can also ship in `config.json` bundled into the app when it is built or installed. An example with explicit per-side LED counts (total 252 LEDs, starting top-right clockwise):
 
 ```json
 {
   "wledIp": "192.168.1.50",
-  "ledCount": 96,
-  "mapOffset": 0,
-  "mapReverse": 0
+  "ledsTop": 85,
+  "ledsRight": 41,
+  "ledsBottom": 85,
+  "ledsLeft": 41,
+  "mapOffset": 85,
+  "mapReverse": 0,
+  "bandPx": 0
 }
 ```
 
@@ -233,8 +257,9 @@ reinstalling.
 > the TV's video scaler can get stuck. The strip then stays dark until the TV is **unplugged for a
 > minute**. Nothing is damaged, but it is confusing.
 
-* If you run the [control channel](docs/configuration.md#live-control-channel), send `pause` before
-  installing and `run` afterwards. A paused app makes no capture calls, so the install is safe.
+* In the built-in Web UI (`http://<tv-ip>:8765/`), click **Capture pausieren** before installing — or send `POST http://<tv-ip>:8765/api/action` with `{"action":"pause"}`. A paused app makes no capture calls, so reinstalling is safe (`run` resumes afterwards).
+* If you run the external [control channel](docs/configuration.md#live-control-channel), send `pause` before
+  installing and `run` afterwards.
 * Otherwise: install, then unplug the TV for 60 s and plug it back in. That clears a stuck scaler and
   starts the new version.
 * Upgrading from a build older than v5 (package id `io.gh.hermes.TizenAmbilight`)? The package id has
