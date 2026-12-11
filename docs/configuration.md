@@ -113,25 +113,25 @@ also does not automatically load the form from this repository.
 | `hdr` | `1` | `1` = always PQ (HDR); `2` = follow the TV (its AVOC content type: SDR, HDR10, HLG, HDR10+), falling back to a guess from the picture on firmware without AVOC; `0` = always SDR (BT.709). HLG is decoded on the SDR path without BT.2020 -> 709. AVOC is only verified on Tizen 8, so `2` is opt-in |
 | `range` | `0` | `0` = automatic: with `hdr=2` the TV's effective HDMI black level (Low = limited, Normal = full), else the picture's; with `hdr=1` full; with `hdr=0` limited. `1` = always full; `2` = always limited |
 | `gamut` | `1` | convert BT.2020 to BT.709 for the LEDs |
-| `peak` | `203` | nits that map to full scale (100–4000) |
+| `peak` | `130` | nits that map to full scale (100–4000) |
 | `adaptiveGamma` | `1` | scene-adaptive tone curve |
-| `gammaMin` / `gammaMax` / `adaptTau` | `1.15` / `1.6` / `2.0` | its range and time constant (s) |
-| `gamma` | `1.5` | manual curve, used when `adaptiveGamma` is `0`. This is the brightness dial. |
-| `gain` | `1.0` | straight multiplier. Above 1 it clips; prefer `gamma`. |
-| `black` | `12` | black crush: zone levels at or below this go to 0 |
-| `saturation` | `1.0` | chroma scale; preserves hue |
+| `gammaMin` / `gammaMax` / `adaptTau` | `1.8` / `2.6` / `1.0` | its range and time constant (s) |
+| `gamma` | `2.2` | manual curve, used when `adaptiveGamma` is `0`. This is the brightness dial. |
+| `gain` | `1.4` | straight multiplier. Above 1 it boosts brightness; very high values clip highlights. |
+| `black` | `8` | black crush: zone levels at or below this go to 0 |
+| `saturation` | `1.4` | chroma scale; preserves hue |
 | `whiteR` / `whiteG` / `whiteB` | `1` / `1` / `1` | per-channel white balance |
 | **Motion** | | |
-| `alpha` | `0.25` | EMA smoothing for small changes (lower = smoother) |
-| `alphaFast` / `alphaCut` | `0.75` / `18` | faster smoothing used when the frame delta exceeds `alphaCut` (scene cuts) |
+| `alpha` | `0.55` | EMA smoothing for small changes (lower = smoother) |
+| `alphaFast` / `alphaCut` | `0.95` / `10` | faster smoothing used when the frame delta exceeds `alphaCut` (scene cuts) |
 | `spatial` | `0.50` | blend between neighbouring zones |
 | `punch` / `punchFrames` | `0.15` / `5` | brief brightness overshoot on a cut |
 | `floor` | `0` | minimum zone level. 0 keeps true blacks. Must exceed `black` to have any effect. |
 | `staleMs` / `staleLevel` | `6000` / `0` | fade to this level after the picture has been frozen this long (video plane / file backend only; the sampler never fades) |
-| `targetFps` | `25` | frame-rate cap (0 = uncapped) |
+| `targetFps` | `0` | frame-rate cap (0 = uncapped) |
 | **Sampling** | | |
 | `bandFrac` | `0.08` | depth of the sampled border band, as a fraction of the frame |
-| `zoneSample` | `3` | pixel stride inside a zone (1 = every pixel) |
+| `zoneSample` | `4` | pixel stride inside a zone (1 = every pixel) |
 | `bars` | `0` | black-bar detection. Off by default: the one switch covers rows and columns, and rows false-trigger on this plane |
 | `barRows` | `0` | also detect letterbox rows (false positives on the reference TV) |
 | `barThresh` / `barHold` | `18` / `8` | bar luma threshold; frames before adopting a new crop |

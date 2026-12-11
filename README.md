@@ -144,10 +144,10 @@ Details and the measurement method are in [docs/how-it-works.md](docs/how-it-wor
   switch Developer Mode on and enter your computer's IP, then unplug the TV for about 60 s.
 * A **WLED** controller (ESP32/ESP8266) driving an LED strip around the TV, on the same network.
   Up to 490 LEDs.
-* **Recommended in WLED:** give the controller a fixed IP (a DHCP reservation), and enable
-  *Settings → Sync Interfaces → Realtime → "Force max brightness"* (or set the brightness to 255). WLED's master
-  brightness also scales realtime data, so a controller at the default of 128 shows the ambilight at
-  50%.
+* **Recommended in WLED:**
+  * Give the controller a fixed IP (DHCP reservation) and disable Wi-Fi sleep (*WiFi Setup → Disable WiFi sleep*).
+  * Under *LED Preferences*: enable **Gamma correction for color** (e.g. `2.6`–`2.8`) and raise **Target refresh rate / FPS** to `42`–`60` (prevents washed-out white tones on dark/HDR scenes and keeps motion smooth).
+  * Under *Sync Interfaces → Realtime*: keep **"Disable gamma correction"** **unchecked**, enable **"Force max brightness"** (or set WLED brightness to `255`, since WLED scales realtime data by its master brightness).
 
 ## Install
 

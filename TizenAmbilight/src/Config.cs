@@ -345,10 +345,10 @@ namespace TizenAmbilight
                 c.MapOffset = c.ZoneCount > 0 ? ((c.MapOffset % c.ZoneCount) + c.ZoneCount) % c.ZoneCount : 0;
             }
 
-            c.Alpha = PrefDouble("alpha", 0.25);
+            c.Alpha = PrefDouble("alpha", 0.55);
             if (c.Alpha <= 0.0) c.Alpha = 1.0;
             if (c.Alpha > 1.0) c.Alpha = 1.0;
-            c.Gain = PrefDouble("gain", 1.0);
+            c.Gain = PrefDouble("gain", 1.4);
             if (c.Gain < 0.1) c.Gain = 0.1;
             if (c.Gain > 8.0) c.Gain = 8.0;
             // Brightness belongs in GAMMA, not gain: gain multiplies the top of the range and clips it
@@ -358,7 +358,7 @@ namespace TizenAmbilight
             // so a faithful mapping reads darker than the screen. Measured on a real film: 96% of its
             // pixels sat at PQ codes 16-31 (0.09-0.28 nits), where gamma 1.2 left the LEDs at 0.2%.
             // This is the manual curve; with adaptiveGamma on it is only the fallback.
-            c.Gamma = PrefDouble("gamma", 1.5);
+            c.Gamma = PrefDouble("gamma", 2.2);
             if (c.Gamma < 1.0) c.Gamma = 1.0;
             if (c.Gamma > 4.0) c.Gamma = 4.0;
             // ADAPTIVE TONE CURVE. One static gamma cannot suit both a film sitting at 0.09-0.28 nits
@@ -367,23 +367,22 @@ namespace TizenAmbilight
             // the same idea as HDR10+ / SMPTE ST 2094 dynamic metadata and madVR's dynamic target nits.
             c.ZoneHexAll = PrefInt("zoneHexAll", 0) != 0;
             c.AdaptiveGamma = PrefInt("adaptiveGamma", 1) != 0;
-            c.GammaMin = Math.Max(0.5, Math.Min(3.0, PrefDouble("gammaMin", 1.15)));
-            c.GammaMax = Math.Max(c.GammaMin, Math.Min(4.0, PrefDouble("gammaMax", 1.6)));
-            // ~2 s: slow enough that the strip never visibly pumps between scenes, which is the failure
-            // mode of any content-adaptive tone curve. Game engines use tau ~1.1 s for tonemapping.
-            c.AdaptTauS = Math.Max(0.2, Math.Min(60.0, PrefDouble("adaptTau", 2.0)));
+            c.GammaMin = Math.Max(0.5, Math.Min(3.0, PrefDouble("gammaMin", 1.8)));
+            c.GammaMax = Math.Max(c.GammaMin, Math.Min(4.0, PrefDouble("gammaMax", 2.6)));
+            // ~1 s: responsive between scenes without visible pumping.
+            c.AdaptTauS = Math.Max(0.2, Math.Min(60.0, PrefDouble("adaptTau", 1.0)));
             // Black crush. MUST STAY BELOW `floor` when a floor is used: the floor is applied BEFORE
             // this tone map, so a black level above it maps the floored value to 0 and silently turns
             // the floor off. 12 because the content's black level is PQ code 16 (0.087 nits), which the
             // transfer maps to ~10: 12 keeps code 16 at exactly 0 while letting code 24 reach 17. At 20
             // it deleted most of a dark film (66% of its pixels sat at codes 16-23). Raise it only if
             // blacks look lifted; lower it only if a genuinely black frame glows.
-            c.Black = PrefDouble("black", 12);
+            c.Black = PrefDouble("black", 8);
             if (c.Black < 0) c.Black = 0;
             if (c.Black > 200) c.Black = 200;
-            c.AlphaCut = PrefDouble("alphaCut", 18);
+            c.AlphaCut = PrefDouble("alphaCut", 10);
             if (c.AlphaCut < 0) c.AlphaCut = 0;
-            c.AlphaFast = PrefDouble("alphaFast", 0.75);
+            c.AlphaFast = PrefDouble("alphaFast", 0.95);
             if (c.AlphaFast < 0.02) c.AlphaFast = 0.02;
             if (c.AlphaFast > 1.0) c.AlphaFast = 1.0;
             if (c.AlphaFast < c.Alpha) c.AlphaFast = c.Alpha;
@@ -432,7 +431,7 @@ namespace TizenAmbilight
             // mixed-hue content toward neutral (measured mean output saturation 0.17 at 1.0 vs 0.31 at
             // 1.8). Raise toward ~1.4 for a deliberately more vivid look; above ~1.5 the soft gamut
             // map starts pulling chroma back.
-            c.Saturation = PrefDouble("saturation", 1.0);
+            c.Saturation = PrefDouble("saturation", 1.4);
             if (c.Saturation < 0.0) c.Saturation = 0.0;
             if (c.Saturation > 4.0) c.Saturation = 4.0;
             // The plane carries PQ-encoded HDR on the reference TV (luma ceiling 148 on two unrelated
@@ -446,13 +445,13 @@ namespace TizenAmbilight
             if (SignalDetect.HdrMode == 2) AvocHdr.Start();   // opt-in: the default never touches avocd
             SignalDetect.RangeMode = Math.Max(0, Math.Min(2, PrefInt("range", 0)));
             // HDR reference white in nits: what maps to full scale. 203 is the BT.2408 diffuse white.
-            VideoPlaneCapture.HdrPeakNits = Math.Max(100.0, Math.Min(4000.0, PrefDouble("peak", 203.0)));
+            VideoPlaneCapture.HdrPeakNits = Math.Max(100.0, Math.Min(4000.0, PrefDouble("peak", 130.0)));
             VideoPlaneCapture.LinearHdrDecode = PrefInt("hdrLinear", 1) != 0;
             VideoPlaneCapture.ChromaFadeLo = Math.Max(0.0, Math.Min(255.0, PrefDouble("chromaFadeLo", 18.0)));
             VideoPlaneCapture.ChromaFadeHi = Math.Max(0.0, Math.Min(255.0, PrefDouble("chromaFadeHi", 40.0)));
             c.Gamut = PrefInt("gamut", 1) != 0;
-            c.ZoneSample = Math.Max(1, Math.Min(8, PrefInt("zoneSample", 3)));
-            c.TargetFps = Math.Max(0, Math.Min(120, PrefInt("targetFps", 25)));
+            c.ZoneSample = Math.Max(1, Math.Min(8, PrefInt("zoneSample", 4)));
+            c.TargetFps = Math.Max(0, Math.Min(120, PrefInt("targetFps", 0)));
             c.WhiteR = Math.Max(0.1, Math.Min(4.0, PrefDouble("whiteR", 1.0)));
             c.WhiteG = Math.Max(0.1, Math.Min(4.0, PrefDouble("whiteG", 1.0)));
             c.WhiteB = Math.Max(0.1, Math.Min(4.0, PrefDouble("whiteB", 1.0)));
