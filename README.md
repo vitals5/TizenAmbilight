@@ -6,8 +6,9 @@
 [![tip](https://img.shields.io/badge/tip-buy_covfefe_for_Ritwick-e91e63)](https://buycovfefefor.ritwickverma.dev/)
 
 > [!NOTE]
-> **Tizen v5.5 (2020 Models) Edition:** This fork is based on [RitwickVerma/TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight) and is specifically configured for **Samsung TVs running Tizen v5.5 (2020 models, e.g. GQ65Q95T)** (`TargetFramework: tizen60`, `api-version="5.5"`).
-> Additional features beyond upstream: explicit per-side LED counts (`ledsTop`, `ledsRight`, `ledsBottom`, `ledsLeft`), configurable border sampling depth in pixels (`bandPx`, including active-picture remapping inside letterbox/pillarbox black bars), an embedded HTTP REST API on port `8765` with persistent `settings.json` (e.g. for [Home Assistant](https://github.com/vitals5/ha-tizen-ambilight)), and a built-in browser configuration Web UI served directly on the TV at `http://<tv-ip>:8765/` (or `/ui`).
+> **Original Author & Upstream Project:** Almost the entire core codebase, capture reverse-engineering, HDR/gamut pipeline, and architecture of TizenAmbilight were created by **Ritwick Verma** — original repository: **https://github.com/RitwickVerma/TizenAmbilight**.
+>
+> **Tizen v5.5 (2020 Models) Adaptation:** This standalone repository adapts the original project for **Samsung TVs running Tizen v5.5 (2020 models, e.g. GQ65Q95T)** (`TargetFramework: tizen60`, `api-version="5.5"`), adding explicit per-side LED counts (`ledsTop`, `ledsRight`, `ledsBottom`, `ledsLeft`), pixel border depth (`bandPx` with active-picture remapping inside black bars), an embedded HTTP REST API on port `8765` with persistent `settings.json` (e.g. for [Home Assistant](https://github.com/vitals5/ha-tizen-ambilight)), and a built-in browser Web UI (`http://<tv-ip>:8765/` or `/ui`).
 
 **A real-frame ambilight for Samsung Tizen TVs.** One small headless app runs *on the TV*, reads the
 decoded video picture straight out of memory, and drives a [WLED](https://kno.wled.ge/) LED strip over
@@ -337,6 +338,8 @@ telemetry endpoint are unauthenticated by design. Read [SECURITY.md](SECURITY.md
 anything, and use it to report vulnerabilities.
 
 ## Credits
+
+**TizenAmbilight** was originally created and engineered by **Ritwick Verma** ([https://github.com/RitwickVerma/TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight) · [GitLab](https://gitlab.com/ritwick7/TizenAmbilight) · [ritwickverma.dev](https://www.ritwickverma.dev/)). All core capture ABI research, YUV/HDR decoding, gamut mapping, and WLED output logic originate from his upstream project; this repository only maintains a Tizen v5.5 adaptation with an embedded Web UI and REST API.
 
 The ambilight idea, the DRGB protocol and much hard-won practical detail come from
 [Hyperion](https://github.com/hyperion-project/hyperion.ng), [HyperHDR](https://github.com/awawa-dev/HyperHDR)
