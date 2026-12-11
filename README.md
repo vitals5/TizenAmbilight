@@ -6,8 +6,8 @@
 [![tip](https://img.shields.io/badge/tip-buy_covfefe_for_Ritwick-e91e63)](https://buycovfefefor.ritwickverma.dev/)
 
 > [!NOTE]
-> **Tizen v5.5 (2020er Modelle) Edition:** Dieser Fork basiert auf [RitwickVerma/TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight) und ist speziell für **Samsung-Fernseher mit Tizen v5.5 (Modelljahr 2020, z. B. GQ65Q95T)** konfiguriert (`TargetFramework: tizen60`, `api-version="5.5"`).
-> Zusätzliche Funktionen gegenüber Upstream: exakte LED-Anzahl pro Seite (`ledsTop`, `ledsRight`, `ledsBottom`, `ledsLeft`), konfigurierbare Randbreite in Pixeln (`bandPx` inkl. Schwarzbalken-Anpassung) sowie eine eingebettete HTTP-REST-API auf Port `8765` mit persistenter `settings.json` (z. B. für Home Assistant).
+> **Tizen v5.5 (2020 Models) Edition:** This fork is based on [RitwickVerma/TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight) and is specifically configured for **Samsung TVs running Tizen v5.5 (2020 models, e.g. GQ65Q95T)** (`TargetFramework: tizen60`, `api-version="5.5"`).
+> Additional features beyond upstream: explicit per-side LED counts (`ledsTop`, `ledsRight`, `ledsBottom`, `ledsLeft`), configurable border sampling depth in pixels (`bandPx`, including active-picture remapping inside letterbox/pillarbox black bars), and an embedded HTTP REST API on port `8765` with persistent `settings.json` (e.g. for [Home Assistant](https://github.com/vitals5/ha-tizen-ambilight)).
 
 **A real-frame ambilight for Samsung Tizen TVs.** One small headless app runs *on the TV*, reads the
 decoded video picture straight out of memory, and drives a [WLED](https://kno.wled.ge/) LED strip over
