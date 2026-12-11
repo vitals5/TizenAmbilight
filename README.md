@@ -5,6 +5,10 @@
 [![site](https://img.shields.io/badge/site-ritwickverma.dev-ff6f00)](https://www.ritwickverma.dev/)
 [![tip](https://img.shields.io/badge/tip-buy_covfefe_for_Ritwick-e91e63)](https://buycovfefefor.ritwickverma.dev/)
 
+> [!NOTE]
+> **Tizen v5.5 (2020er Modelle) Edition:** Dieser Fork basiert auf [RitwickVerma/TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight) und ist speziell für **Samsung-Fernseher mit Tizen v5.5 (Modelljahr 2020, z. B. GQ65Q95T)** konfiguriert (`TargetFramework: tizen60`, `api-version="5.5"`).
+> Zusätzliche Funktionen gegenüber Upstream: exakte LED-Anzahl pro Seite (`ledsTop`, `ledsRight`, `ledsBottom`, `ledsLeft`), konfigurierbare Randbreite in Pixeln (`bandPx` inkl. Schwarzbalken-Anpassung) sowie eine eingebettete HTTP-REST-API auf Port `8765` mit persistenter `settings.json` (z. B. für Home Assistant).
+
 **A real-frame ambilight for Samsung Tizen TVs.** One small headless app runs *on the TV*, reads the
 decoded video picture straight out of memory, and drives a [WLED](https://kno.wled.ge/) LED strip over
 your Wi-Fi.
