@@ -7,7 +7,7 @@
 
 > [!NOTE]
 > **Tizen v5.5 (2020 Models) Edition:** This fork is based on [RitwickVerma/TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight) and is specifically configured for **Samsung TVs running Tizen v5.5 (2020 models, e.g. GQ65Q95T)** (`TargetFramework: tizen60`, `api-version="5.5"`).
-> Additional features beyond upstream: explicit per-side LED counts (`ledsTop`, `ledsRight`, `ledsBottom`, `ledsLeft`), configurable border sampling depth in pixels (`bandPx`, including active-picture remapping inside letterbox/pillarbox black bars), and an embedded HTTP REST API on port `8765` with persistent `settings.json` (e.g. for [Home Assistant](https://github.com/vitals5/ha-tizen-ambilight)).
+> Additional features beyond upstream: explicit per-side LED counts (`ledsTop`, `ledsRight`, `ledsBottom`, `ledsLeft`), configurable border sampling depth in pixels (`bandPx`, including active-picture remapping inside letterbox/pillarbox black bars), an embedded HTTP REST API on port `8765` with persistent `settings.json` (e.g. for [Home Assistant](https://github.com/vitals5/ha-tizen-ambilight)), and a built-in browser configuration Web UI served directly on the TV at `http://<tv-ip>:8765/` (or `/ui`).
 
 **A real-frame ambilight for Samsung Tizen TVs.** One small headless app runs *on the TV*, reads the
 decoded video picture straight out of memory, and drives a [WLED](https://kno.wled.ge/) LED strip over

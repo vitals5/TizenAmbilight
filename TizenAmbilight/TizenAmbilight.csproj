@@ -32,6 +32,10 @@
       <TizenTpkSubDir>res/</TizenTpkSubDir>
       <TizenTpkFileName>libtzcapturec.so</TizenTpkFileName>
     </TizenTpkFiles>
+    <TizenTpkFiles Include="res/ui.html">
+      <TizenTpkSubDir>res/</TizenTpkSubDir>
+      <TizenTpkFileName>ui.html</TizenTpkFileName>
+    </TizenTpkFiles>
     <TizenTpkFiles Include="config.json" Condition="Exists('config.json')">
       <TizenTpkSubDir>res/</TizenTpkSubDir>
       <TizenTpkFileName>config.json</TizenTpkFileName>

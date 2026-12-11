@@ -19,6 +19,35 @@ namespace TizenAmbilight
         const int HttpMaxBodyBytes = 65536;
         static TcpListener _httpListener;
         static int _httpApiStarted;
+        static byte[] _uiHtmlCache;
+
+        static byte[] LoadUiHtml()
+        {
+            byte[] cached = Volatile.Read(ref _uiHtmlCache);
+            if (cached != null) return cached;
+            string[] candidates = new[]
+            {
+                Path.Combine(ResDir(), "ui.html"),
+                Path.Combine(BinResDir(), "ui.html"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory ?? "", "res", "ui.html")
+            };
+            foreach (string p in candidates)
+            {
+                try
+                {
+                    if (string.IsNullOrEmpty(p) || !File.Exists(p)) continue;
+                    byte[] data = File.ReadAllBytes(p);
+                    if (data.Length > 0)
+                    {
+                        Volatile.Write(ref _uiHtmlCache, data);
+                        return data;
+                    }
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            return null;
+        }
 
         static void StartHttpApi(Config cfg, Stats st)
         {
@@ -81,7 +110,8 @@ namespace TizenAmbilight
 
                     string method, path, body;
                     int readErr;
-                    if (!ReadHttpRequest(ns, out method, out path, out body, out readErr))
+                    bool wantsHtml;
+                    if (!ReadHttpRequest(ns, out method, out path, out body, out readErr, out wantsHtml))
                     {
                         if (readErr == 413)
                             WriteHttpResponse(ns, 413, "Payload Too Large",
@@ -95,6 +125,19 @@ namespace TizenAmbilight
                     if (method == "OPTIONS")
                     {
                         WriteHttpResponse(ns, 204, "No Content", "");
+                        return;
+                    }
+
+                    if (method == "GET" && (path == "/ui" || path == "/ui/" || path == "/index.html" || (path == "/" && wantsHtml)))
+                    {
+                        byte[] html = LoadUiHtml();
+                        if (html == null)
+                        {
+                            WriteHttpResponse(ns, 404, "Not Found",
+                                Json.ToJson(new Dictionary<string, object> { { "ok", false }, { "error", "ui.html not found" } }));
+                            return;
+                        }
+                        WriteHttpBytes(ns, 200, "OK", "text/html; charset=utf-8", html, "Cache-Control: no-cache\r\n");
                         return;
                     }
 
@@ -326,9 +369,9 @@ namespace TizenAmbilight
             return w;
         }
 
-        static bool ReadHttpRequest(NetworkStream ns, out string method, out string path, out string body, out int errCode)
+        static bool ReadHttpRequest(NetworkStream ns, out string method, out string path, out string body, out int errCode, out bool wantsHtml)
         {
-            method = ""; path = "/"; body = ""; errCode = 400;
+            method = ""; path = "/"; body = ""; errCode = 400; wantsHtml = false;
             var ms = new MemoryStream();
             var buf = new byte[2048];
             int headerEnd = -1;
@@ -375,6 +418,12 @@ namespace TizenAmbilight
                     int.TryParse(lines[i].Substring(col + 1).Trim(), NumberStyles.Integer,
                         CultureInfo.InvariantCulture, out contentLen);
                 }
+                else if (string.Equals(hk, "Accept", StringComparison.OrdinalIgnoreCase))
+                {
+                    string hv = lines[i].Substring(col + 1);
+                    if (hv.IndexOf("text/html", StringComparison.OrdinalIgnoreCase) >= 0)
+                        wantsHtml = true;
+                }
             }
 
             if (contentLen < 0 || contentLen > HttpMaxBodyBytes) { errCode = 413; return false; }
@@ -401,16 +450,23 @@ namespace TizenAmbilight
         static void WriteHttpResponse(NetworkStream ns, int code, string reason, string jsonBody)
         {
             byte[] bodyBytes = string.IsNullOrEmpty(jsonBody) ? new byte[0] : Encoding.UTF8.GetBytes(jsonBody);
+            WriteHttpBytes(ns, code, reason, "application/json; charset=utf-8", bodyBytes, null);
+        }
+
+        static void WriteHttpBytes(NetworkStream ns, int code, string reason, string contentType, byte[] bodyBytes, string extraHeaders)
+        {
+            int len = bodyBytes == null ? 0 : bodyBytes.Length;
             string head = "HTTP/1.1 " + code + " " + reason + "\r\n" +
-                          "Content-Type: application/json; charset=utf-8\r\n" +
-                          "Content-Length: " + bodyBytes.Length + "\r\n" +
+                          "Content-Type: " + contentType + "\r\n" +
+                          "Content-Length: " + len + "\r\n" +
                           "Access-Control-Allow-Origin: *\r\n" +
                           "Access-Control-Allow-Methods: GET, POST, PUT, PATCH, OPTIONS\r\n" +
                           "Access-Control-Allow-Headers: Content-Type\r\n" +
+                          (extraHeaders ?? "") +
                           "Connection: close\r\n\r\n";
             byte[] headBytes = Encoding.ASCII.GetBytes(head);
             ns.Write(headBytes, 0, headBytes.Length);
-            if (bodyBytes.Length > 0) ns.Write(bodyBytes, 0, bodyBytes.Length);
+            if (len > 0) ns.Write(bodyBytes, 0, len);
             ns.Flush();
         }
     }

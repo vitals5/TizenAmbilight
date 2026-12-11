@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TizenAmbilight – Konfiguration</title>
+<style>
+:root{--bg:#0f1218;--card:#171c26;--bd:#283142;--tx:#e6edf5;--mut:#93a1b5;--acc:#3b82f6;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px}
+.wrap{max-width:1040px;margin:0 auto;display:grid;gap:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+h1{font-size:18px;margin:0;display:flex;align-items:center;gap:8px}
+h2{font-size:14px;margin:0 0 10px;color:#cbd5e1;text-transform:uppercase;letter-spacing:.04em}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:#263042;color:var(--mut)}
+.badge.ok{background:rgba(34,197,94,.18);color:var(--ok)}.badge.err{background:rgba(239,68,68,.18);color:var(--err)}.badge.warn{background:rgba(245,158,11,.18);color:var(--warn)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:10px}
+.stat{background:#11151d;border:1px solid var(--bd);border-radius:8px;padding:8px 10px}
+.stat b{display:block;font-size:11px;color:var(--mut);font-weight:500}.stat span{font-size:13px;font-weight:600}
+.strip{display:flex;gap:3px;margin-top:10px;height:14px;border-radius:6px;overflow:hidden;background:#11151d;border:1px solid var(--bd);padding:2px}
+.strip i{flex:1;display:block;border-radius:3px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+button{cursor:pointer;border:1px solid var(--bd);background:#222a38;color:var(--tx);border-radius:7px;padding:7px 12px;font:inherit;font-weight:600}
+button:hover{border-color:#4b5b78}button.prim{background:var(--acc);border-color:var(--acc);color:#fff}
+button.on{background:rgba(34,197,94,.2);border-color:var(--ok);color:var(--ok)}button.warn{background:rgba(245,158,11,.2);border-color:var(--warn);color:var(--warn)}button.dng{background:rgba(239,68,68,.16);border-color:var(--err);color:#fca5a5}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:10px}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}
+label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--tx);padding-top:16px}
+input,select{width:100%;background:#0e1218;border:1px solid var(--bd);border-radius:6px;padding:6px 8px;color:var(--tx);font:inherit}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--acc)}
+.hint{font-size:12px;color:var(--mut);margin-top:6px}.hint.warn{color:var(--warn)}
+.toast{position:fixed;right:16px;bottom:16px;background:#1b2432;border:1px solid var(--bd);padding:10px 14px;border-radius:8px;display:none;max-width:420px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+pre{background:#0e1218;border:1px solid var(--bd);border-radius:8px;padding:10px;overflow:auto;max-height:260px;font-size:12px;margin:8px 0 0}
+summary{cursor:pointer;font-weight:600;color:#cbd5e1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="row">
+      <h1>TizenAmbilight <span id="bConn" class="badge">Verbinde…</span> <span id="bVer" class="badge">-</span></h1>
+      <div class="actions">
+        <button id="btnLive" onclick="toggleLive()">Auto-Refresh: AN</button>
+        <button onclick="loadAll()">Neu laden</button>
+        <button class="prim" onclick="saveCfg()">Speichern</button>
+      </div>
+    </div>
+    <div class="stats" id="statsGrid"></div>
+    <div class="strip" id="zoneStrip" title="Live-Zonenfarben (Stichprobe)"></div>
+    <div class="hint" id="barsLine">Schwarzbalken: –</div>
+  </div>
+
+  <div class="card row">
+    <div class="actions">
+      <button id="btnOut" onclick="toggleOut()">Ausgabe (WLED)</button>
+      <button id="btnPause" onclick="togglePause()">Capture pausieren</button>
+      <button id="btnTest" onclick="toggleTest()">Testmuster</button>
+      <button onclick="doAction('blackout')">Blackout</button>
+      <button class="dng" onclick="resetCfg()">Reset</button>
+    </div>
+    <div class="hint" id="outNote">–</div>
+  </div>
+
+  <form id="cfgForm" class="wrap" onsubmit="event.preventDefault();saveCfg()">
+    <div class="card">
+      <h2>WLED &amp; Verbindung</h2>
+      <div class="grid">
+        <label>WLED IP (<code>wledIp</code>)<input name="wledIp" placeholder="z. B. 192.168.178.50"></label>
+        <label>WLED Port (<code>wledPort</code>)<input name="wledPort" type="number" min="1" max="65535"></label>
+        <label>DRGB Timeout s (<code>wledTimeout</code>)<input name="wledTimeout" type="number" min="1" max="255"></label>
+        <label class="chk"><input name="outputEnabled" type="checkbox"><span>UDP-Ausgabe aktiv (<code>outputEnabled</code>)</span></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>LED-Geometrie &amp; Mapping</h2>
+      <div class="grid">
+        <label>Oben (<code>ledsTop</code>)<input name="ledsTop" type="number" min="0" max="490" oninput="updGeom()"></label>
+        <label>Rechts (<code>ledsRight</code>)<input name="ledsRight" type="number" min="0" max="490" oninput="updGeom()"></label>
+        <label>Unten (<code>ledsBottom</code>)<input name="ledsBottom" type="number" min="0" max="490" oninput="updGeom()"></label>
+        <label>Links (<code>ledsLeft</code>)<input name="ledsLeft" type="number" min="0" max="490" oninput="updGeom()"></label>
+        <label>Gesamt-LEDs (<code>ledCount</code>, 0=Auto)<input name="ledCount" type="number" min="0" max="490"></label>
+        <label>Start-Offset (<code>mapOffset</code>)<input name="mapOffset" type="number" min="-4096" max="4096"></label>
+        <label class="chk"><input name="mapReverse" type="checkbox"><span>Gegen Uhrzeigersinn (<code>mapReverse</code>)</span></label>
+        <label class="chk"><input name="edgeTop" type="checkbox"><span>Kante Oben (<code>edgeTop</code>)</span></label>
+        <label class="chk"><input name="edgeRight" type="checkbox"><span>Kante Rechts (<code>edgeRight</code>)</span></label>
+        <label class="chk"><input name="edgeBottom" type="checkbox"><span>Kante Unten (<code>edgeBottom</code>)</span></label>
+        <label class="chk"><input name="edgeLeft" type="checkbox"><span>Kante Links (<code>edgeLeft</code>)</span></label>
+      </div>
+      <div class="hint" id="geomHint">Summe: 0 LEDs</div>
+    </div>
+
+    <div class="card">
+      <h2>Randerfassung &amp; Schwarzbalken</h2>
+      <div class="grid">
+        <label>Randbreite px (<code>bandPx</code>, 0=Auto)<input name="bandPx" type="number" min="0" max="300"></label>
+        <label>Randanteil (<code>bandFrac</code>)<input name="bandFrac" type="number" step="0.01" min="0.01" max="0.5"></label>
+        <label>Balken-Schwelle (<code>barThresh</code>)<input name="barThresh" type="number" min="17" max="80"></label>
+        <label>Balken-Hold Frames (<code>barHold</code>)<input name="barHold" type="number" min="1" max="90"></label>
+        <label class="chk"><input name="bars" type="checkbox"><span>Schwarzbalken-Erkennung (<code>bars</code>)</span></label>
+        <label class="chk"><input name="barRows" type="checkbox"><span>Oben/Unten Letterbox (<code>barRows</code>)</span></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Bild, HDR &amp; Farben</h2>
+      <div class="grid">
+        <label>HDR-Modus (<code>hdr</code>)<select name="hdr"><option value="0">0 – SDR BT.709</option><option value="1">1 – HDR PQ</option><option value="2">2 – Auto</option></select></label>
+        <label>Farbraum-Range (<code>range</code>)<select name="range"><option value="0">0 – Auto</option><option value="1">1 – Full (0–255)</option><option value="2">2 – Limited (16–235)</option></select></label>
+        <label>HDR Peak Nits (<code>peak</code>)<input name="peak" type="number" step="1" min="100" max="4000"></label>
+        <label>Gamma manuell (<code>gamma</code>)<input name="gamma" type="number" step="0.05" min="1" max="4"></label>
+        <label>Gamma Min (<code>gammaMin</code>)<input name="gammaMin" type="number" step="0.05" min="0.5" max="3"></label>
+        <label>Gamma Max (<code>gammaMax</code>)<input name="gammaMax" type="number" step="0.05" min="0.5" max="4"></label>
+        <label>Adapt-Tau s (<code>adaptTau</code>)<input name="adaptTau" type="number" step="0.1" min="0.2" max="60"></label>
+        <label>Sättigung (<code>saturation</code>)<input name="saturation" type="number" step="0.05" min="0" max="4"></label>
+        <label>Gain (<code>gain</code>)<input name="gain" type="number" step="0.05" min="0.1" max="8"></label>
+        <label>Black-Crush (<code>black</code>)<input name="black" type="number" step="0.5" min="0" max="200"></label>
+        <label>Floor (<code>floor</code>)<input name="floor" type="number" step="0.5" min="0" max="255"></label>
+        <label>ChromaFade Lo (<code>chromaFadeLo</code>)<input name="chromaFadeLo" type="number" step="1" min="0" max="255"></label>
+        <label>ChromaFade Hi (<code>chromaFadeHi</code>)<input name="chromaFadeHi" type="number" step="1" min="0" max="255"></label>
+        <label>Weiß Rot (<code>whiteR</code>)<input name="whiteR" type="number" step="0.02" min="0.1" max="4"></label>
+        <label>Weiß Grün (<code>whiteG</code>)<input name="whiteG" type="number" step="0.02" min="0.1" max="4"></label>
+        <label>Weiß Blau (<code>whiteB</code>)<input name="whiteB" type="number" step="0.02" min="0.1" max="4"></label>
+        <label class="chk"><input name="hdrLinear" type="checkbox"><span>Linear HDR (<code>hdrLinear</code>)</span></label>
+        <label class="chk"><input name="gamut" type="checkbox"><span>BT.2020→709 (<code>gamut</code>)</span></label>
+        <label class="chk"><input name="adaptiveGamma" type="checkbox"><span>Adaptives Gamma (<code>adaptiveGamma</code>)</span></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Glättung, Dynamik &amp; Leistung</h2>
+      <div class="grid">
+        <label>Alpha (<code>alpha</code>)<input name="alpha" type="number" step="0.02" min="0.02" max="1"></label>
+        <label>Alpha Fast (<code>alphaFast</code>)<input name="alphaFast" type="number" step="0.02" min="0.02" max="1"></label>
+        <label>Schnitt-Schwelle (<code>alphaCut</code>)<input name="alphaCut" type="number" step="1" min="0" max="200"></label>
+        <label>Spatial Blend (<code>spatial</code>)<input name="spatial" type="number" step="0.05" min="0" max="1"></label>
+        <label>Punch (<code>punch</code>)<input name="punch" type="number" step="0.05" min="0" max="1"></label>
+        <label>Punch Frames (<code>punchFrames</code>)<input name="punchFrames" type="number" min="0" max="60"></label>
+        <label>Stale Timeout ms (<code>staleMs</code>)<input name="staleMs" type="number" step="100" min="0"></label>
+        <label>Stale Dimmfaktor (<code>staleLevel</code>)<input name="staleLevel" type="number" step="0.05" min="0" max="1"></label>
+        <label>Ziel-FPS (<code>targetFps</code>, 0=max)<input name="targetFps" type="number" min="0" max="120"></label>
+        <label>Zonen-Stride (<code>zoneSample</code>)<input name="zoneSample" type="number" min="1" max="8"></label>
+      </div>
+    </div>
+
+    <details class="card">
+      <summary>Erweitert &amp; Diagnose</summary>
+      <div class="grid" style="margin-top:10px">
+        <label>Backend (<code>captureBackend</code>)<select name="captureBackend"><option value="video_plane">video_plane</option><option value="ppi">ppi</option><option value="file">file</option></select></label>
+        <label>PPI Zonen (<code>ppiZones</code>)<input name="ppiZones" type="number" min="4" max="73"></label>
+        <label>PPI Settle ms (<code>ppiSettleMs</code>)<input name="ppiSettleMs" type="number" min="-1" max="200"></label>
+        <label>HTTP API Port (<code>apiPort</code>)<input name="apiPort" type="number" min="0" max="65535"></label>
+        <label>Control URL (<code>controlUrl</code>)<input name="controlUrl"></label>
+        <label>Probe Endpoint (<code>probeEndpoint</code>)<input name="probeEndpoint"></label>
+        <label>Stats Intervall s (<code>statsIntervalSec</code>)<input name="statsIntervalSec" type="number" min="1"></label>
+      </div>
+      <div class="row" style="margin-top:12px"><div class="hint">Rohdaten (<code>/api/status</code>)</div></div>
+      <pre id="rawJson">–</pre>
+    </details>
+  </form>
+</div>
+<div id="toast" class="toast"></div>
+<script>
+const INT_BOOL_KEYS=new Set(["mapReverse","adaptiveGamma","bars","barRows"]);
+const STR_KEYS=new Set(["wledIp","captureBackend","controlUrl","probeEndpoint"]);
+let live=true,curStatus={},curCfg={};
+
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+function toast(msg,ok=true){const t=$("#toast");t.textContent=msg;t.style.borderColor=ok?"var(--ok)":"var(--err)";t.style.display="block";clearTimeout(t._id);t._id=setTimeout(()=>t.style.display="none",3500);}
+async function api(path,opt){const r=await fetch(path,opt);const j=await r.json();if(!r.ok||j.ok===false)throw new Error(j.error||("HTTP "+r.status));return j;}
+
+function fillForm(c){
+  curCfg=c;
+  const f=$("#cfgForm");
+  for(const el of f.elements){
+    if(!el.name||!(el.name in c))continue;
+    if(el.type==="checkbox")el.checked=!!c[el.name];
+    else el.value=c[el.name]??"";
+  }
+  updGeom();
+}
+
+function updGeom(){
+  const f=$("#cfgForm");
+  const t=+f.ledsTop.value||0,r=+f.ledsRight.value||0,b=+f.ledsBottom.value||0,l=+f.ledsLeft.value||0,s=t+r+b+l;
+  const h=$("#geomHint");
+  h.textContent=`Seiten-Summe: ${s} LEDs (max. 490 für DRGB)`+(s>490?" – Achtung: >490 wird begrenzt!":"");
+  h.className="hint"+(s>490?" warn":"");
+}
+
+function renderStatus(s){
+  curStatus=s;
+  const bConn=$("#bConn");bConn.textContent="Online";bConn.className="badge ok";
+  $("#bVer").textContent=`${s.version||"-"} · ${s.model||"TV"}`;
+  const e=s.edges||{};
+  const items=[
+    ["Power / Loop",`${s.power_state||"-"} / ${s.paused?"PAUSIERT":"aktiv"}`],
+    ["FPS / Capture",`${(s.window_fps||0).toFixed(1)} fps · ${(s.mean_capture_ms||0).toFixed(1)} ms`],
+    ["Plane / Backend",`${s.last_dims||"-"} · ${s.backend_active||"-"}`],
+    ["Zonen / Rand",`${s.zone_count||0} (${e.top||0}/${e.right||0}/${e.bottom||0}/${e.left||0}) · ${s.band_x||0}×${s.band_y||0} px`],
+    ["WLED Pakete",`OK ${s.wled_sent_ok||0} · Fail ${s.wled_sent_fail||0}`],
+    ["Frames OK / Fail",`${s.capture_ok||0} / ${s.capture_fail||0}`]
+  ];
+  $("#statsGrid").innerHTML=items.map(([k,v])=>`<div class="stat"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join("");
+  const br=s.bars||{};
+  $("#barsLine").textContent=`Schwarzbalken (${br.enabled?"AN":"AUS"}, Rows ${br.row_test?"AN":"AUS"}): aktiv Y=${br.top??0}..${br.bottom??0}, X=${br.left??0}..${br.right??0} (übernommen: ${br.adopted??0})`;
+  $("#outNote").textContent=s.output_note||"-";
+  const strip=$("#zoneStrip");
+  const cols=(s.zone_sample_hex||[]).map(x=>x.split("=")[1]).filter(c=>/^#[0-9a-fA-F]{6}$/.test(c||""));
+  strip.innerHTML=cols.length?cols.map(c=>`<i style="background:${c}"></i>`).join(""):"<i></i>";
+  const bo=$("#btnOut");bo.className=s.output_enabled?"on":"";bo.textContent=s.output_enabled?"Ausgabe: AN":"Ausgabe: AUS";
+  const bp=$("#btnPause");bp.className=s.paused?"warn":"";bp.textContent=s.paused?"Capture fortsetzen":"Capture pausieren";
+  const bt=$("#btnTest");bt.className=s.test_pattern?"on":"";bt.textContent=s.test_pattern?"Testmuster: AN":"Testmuster: AUS";
+  $("#rawJson").textContent=JSON.stringify(s,null,2);
+}
+
+async function refreshStatus(){
+  try{renderStatus(await api("/api/status"));}
+  catch(e){const b=$("#bConn");b.textContent="Offline";b.className="badge err";}
+}
+
+async function loadAll(){
+  try{const [c,s]=await Promise.all([api("/api/config"),api("/api/status")]);fillForm(c);renderStatus(s);}
+  catch(e){toast("Laden fehlgeschlagen: "+e.message,false);}
+}
+
+async function saveCfg(){
+  const payload={},f=$("#cfgForm");
+  for(const el of f.elements){
+    const k=el.name;if(!k)continue;
+    if(el.type==="checkbox")payload[k]=INT_BOOL_KEYS.has(k)?(el.checked?1:0):el.checked;
+    else if(STR_KEYS.has(k))payload[k]=el.value.trim();
+    else if(el.value!=="")payload[k]=Number(el.value);
+  }
+  try{
+    const res=await api("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    if(res.config)fillForm(res.config);
+    toast(`Gespeichert (${(res.applied||[]).length} Felder)`);
+    refreshStatus();
+  }catch(e){toast("Speichern fehlgeschlagen: "+e.message,false);}
+}
+
+async function doAction(act){
+  try{
+    const res=await api("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:act})});
+    if(res.config)fillForm(res.config);
+    toast("Aktion ausgeführt: "+act);
+    refreshStatus();
+  }catch(e){toast("Aktion fehlgeschlagen: "+e.message,false);}
+}
+
+function toggleOut(){const next=!curStatus.output_enabled;api("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({outputEnabled:next})}).then(()=>{const cb=$("#cfgForm").elements["outputEnabled"];if(cb)cb.checked=next;refreshStatus();toast("UDP-Ausgabe: "+(next?"AN":"AUS"));}).catch(e=>toast(e.message,false));}
+function togglePause(){doAction(curStatus.paused?"run":"pause");}
+function toggleTest(){doAction(curStatus.test_pattern?"test_off":"test_on");}
+function resetCfg(){if(confirm("Alle Laufzeit-Einstellungen auf Standard zurücksetzen?"))doAction("reset_config").then(loadAll);}
+function toggleLive(){live=!live;$("#btnLive").textContent="Auto-Refresh: "+(live?"AN":"AUS");}
+
+loadAll();
+setInterval(()=>{if(live)refreshStatus();},2000);
+</script>
+</body>
+</html>
