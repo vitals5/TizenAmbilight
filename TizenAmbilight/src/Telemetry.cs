@@ -50,6 +50,8 @@ namespace TizenAmbilight
             /// no file, and this was being reported as `last_file_bytes` - a memory size under a file name.</summary>
             public long FrameBytes = -1;
             public double LastDelta;
+            public double LastWindowFps;
+            public double LastMeanCaptureMs;
             public readonly Stopwatch Window = Stopwatch.StartNew();
             public readonly DateTime RunStart = DateTime.UtcNow;
         }
@@ -260,6 +262,8 @@ namespace TizenAmbilight
             string json = Json.ToJson(w);
             lock (_postLock) { _pendingPost = json; }
 
+            st.LastWindowFps = windowSec > 0 ? st.WindowFrames / windowSec : 0.0;
+            st.LastMeanCaptureMs = n > 0 ? st.SumCapture / n : 0.0;
             st.WindowFrames = 0;
             st.PpiWindow = 0;
             st.SumCapture = 0; st.SumZones = 0; st.SumTotal = 0; st.SumSmooth = 0; st.SumDecode = 0;

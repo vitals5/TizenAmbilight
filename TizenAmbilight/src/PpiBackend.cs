@@ -31,15 +31,20 @@ namespace TizenAmbilight
         /// <summary>While the sampler carries the strip, ask the (DRM-locked) plane only this often.</summary>
         const int PlaneProbeWhilePpiMs = 500;
 
+        static int _ppiConfigRev = -1;
+
         /// <summary>Init the sampler on first need; after a failure retry at most every 30 s.</summary>
         static bool EnsurePpi(Config cfg)
         {
-            if (PpiCapture.Ready && PpiCapture.ZoneTotal == cfg.ZoneCount) return true;
+            int rev = System.Threading.Volatile.Read(ref _configRevision);
+            if (PpiCapture.Ready && PpiCapture.ZoneTotal == cfg.ZoneCount && _ppiConfigRev == rev) return true;
             if (_ppiInitTryUtc != DateTime.MinValue && PpiCapture.InitError != null &&
                 (DateTime.UtcNow - _ppiInitTryUtc).TotalSeconds < 30) return false;
             _ppiInitTryUtc = DateTime.UtcNow;
-            string err = PpiCapture.Init(cfg.ZoneCount, cfg.BandFrac, cfg.Edges);
+            string err = PpiCapture.Init(cfg.ZoneCount, cfg.BandFrac, cfg.Edges,
+                                         cfg.LedsTop, cfg.LedsRight, cfg.LedsBottom, cfg.LedsLeft, cfg.BandPx);
             if (err != null) { L("ppi sampler NOT ready: " + err); return false; }
+            _ppiConfigRev = rev;
             L("ppi sampler ready: cond rc=" + PpiCapture.CondRc + " slots=" + PpiCapture.Slots +
               " block=" + PpiCapture.BlockW + "x" + PpiCapture.BlockH + " settle=" + PpiCapture.SleepMs +
               "ms full=" + PpiCapture.FullW + "x" + PpiCapture.FullH + " zones=" + PpiCapture.ZoneTotal);

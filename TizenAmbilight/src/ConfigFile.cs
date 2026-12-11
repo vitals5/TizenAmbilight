@@ -53,6 +53,39 @@ namespace TizenAmbilight
             }
         }
 
+        /// <summary>Load every existing config file in order (lowest priority first, highest last)
+        /// and merge keys. A malformed layer is recorded in <see cref="Source"/> and skipped without
+        /// discarding valid earlier layers.</summary>
+        public static void LoadLayered(params string[] paths)
+        {
+            var merged = new Dictionary<string, object>(StringComparer.Ordinal);
+            var sources = new List<string>();
+            var errors = new List<string>();
+            foreach (string p in paths)
+            {
+                if (string.IsNullOrEmpty(p)) continue;
+                try
+                {
+                    if (!System.IO.File.Exists(p)) continue;
+                    var layer = Parse(System.IO.File.ReadAllText(p, Encoding.UTF8));
+                    foreach (var kv in layer) merged[kv.Key] = kv.Value;
+                    sources.Add(p);
+                }
+                catch (Exception e)
+                {
+                    errors.Add(p + ": " + e.Message);
+                }
+            }
+            _values = merged;
+            if (sources.Count > 0)
+                Source = string.Join(" + ", sources.ToArray()) +
+                         (errors.Count > 0 ? " (error: " + string.Join("; ", errors.ToArray()) + ")" : "");
+            else if (errors.Count > 0)
+                Source = "error: " + string.Join("; ", errors.ToArray());
+            else
+                Source = "none";
+        }
+
         /// <summary>Replace the loaded values directly (test harness).</summary>
         public static void Set(Dictionary<string, object> values)
         {

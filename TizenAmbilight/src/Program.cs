@@ -74,7 +74,7 @@ namespace TizenAmbilight
         public const string AppId = "dev.ritwickverma.TizenAmbilight";
         // Bump this whenever behaviour changes. It sat at "v3" through the HDR decode, the BT.2020->709
         // gamut map and the adaptive tone curve, which made build identification useless in telemetry.
-        public const string Version = "v15";
+        public const string Version = "v16";
 
         // ---- failure handling ----
         const int FailSleepMs = 200;                     // pause after a frame-less iteration
@@ -116,6 +116,8 @@ namespace TizenAmbilight
         const string CaptureFileName = "amb.png";
 
         static Config _cfg;   // set once at startup; read by the shutdown hook
+        static volatile ZoneLayout _liveLayout;
+        static volatile ZoneColors _liveSmoothed;
 
         static readonly DateTime ProcessStartUtc = DateTime.UtcNow;
         // GUARDED BY _logLock. The I/O worker calls L() too (stats POST failures), so this list has
@@ -227,6 +229,7 @@ namespace TizenAmbilight
             discovery["chosen_capture_dir"] = captureDir;
 
             var stats = new Stats();
+            StartHttpApi(cfg, stats);
 
             // Gate on the SELECTED backend only. This used to test the legacy file backend's library
             // even when the video plane was selected, so a firmware without libdisplay-capture-api
@@ -286,6 +289,7 @@ namespace TizenAmbilight
             DateTime lastMeterUtc = DateTime.UtcNow;
             bool gammaInit = false;
             int lastW = -1, lastH = -1;
+            int layoutRev = -1;
             ZoneColors shaped = null;   // per-frame output copy; keeps the EMA state uncontaminated
             double staleDim = 1.0;      // ramped dim factor for frozen content
 
@@ -370,7 +374,7 @@ namespace TizenAmbilight
                             _appliedCtrl = ctrl;
                             ApplyControl(ctrl, cfg, st);
                         }
-                        if (_capturePaused && PauseOrphaned())
+                        if (_capturePaused && !_pausedByApi && PauseOrphaned())
                         {
                             L("PAUSE EXPIRED: control channel unreachable for " + PauseOrphanSec +
                               " s, resuming capture on baked defaults");
@@ -517,12 +521,15 @@ namespace TizenAmbilight
                             lastMeterUtc = nowP;
                             st.FrameBytes = (long)(cfg.ZoneCount * 3);
                             st.LastFileBytes = -1;
-                            if (layout == null || layout.Total != cfg.ZoneCount)
+                            int curRev = Volatile.Read(ref _configRevision);
+                            if (layout == null || layout.Total != cfg.ZoneCount || layoutRev != curRev)
                             {
                                 // Same zone layout (and therefore the same zone order and LED mapping) the
                                 // plane uses: built at the plane's aspect, so a plane frame arriving later
                                 // finds LastDims unchanged and does not reset the smoothing state.
-                                layout = new ZoneLayout(VideoPlaneCapture.PlaneW, VideoPlaneCapture.PlaneH, cfg.ZoneCount, cfg.BandFrac, cfg.Edges);
+                                layout = new ZoneLayout(VideoPlaneCapture.PlaneW, VideoPlaneCapture.PlaneH, cfg.ZoneCount, cfg.BandFrac, cfg.Edges, cfg.LedsTop, cfg.LedsRight, cfg.LedsBottom, cfg.LedsLeft, cfg.BandPx);
+                                layoutRev = curRev;
+                                _liveLayout = layout;
                                 smoothed = null;
                                 st.LastDims = VideoPlaneCapture.PlaneW + "x" + VideoPlaneCapture.PlaneH;
                                 L("zone layout (ppi): " + layout.Describe());
@@ -629,9 +636,12 @@ namespace TizenAmbilight
                         // Zone colours straight from the planes. No RGBA frame is ever materialised:
                         // the YUV average and the colour matrix now happen once per ZONE, not once
                         // per pixel.
-                        if (layout == null || layout.Total != cfg.ZoneCount || st.LastDims != dims)
+                        int curRevV = Volatile.Read(ref _configRevision);
+                        if (layout == null || layout.Total != cfg.ZoneCount || st.LastDims != dims || layoutRev != curRevV)
                         {
-                            layout = new ZoneLayout(vr.W, vr.H, cfg.ZoneCount, cfg.BandFrac, cfg.Edges);
+                            layout = new ZoneLayout(vr.W, vr.H, cfg.ZoneCount, cfg.BandFrac, cfg.Edges, cfg.LedsTop, cfg.LedsRight, cfg.LedsBottom, cfg.LedsLeft, cfg.BandPx);
+                            layoutRev = curRevV;
+                            _liveLayout = layout;
                             smoothed = null;
                             st.LastDims = dims;
                             L("zone layout: " + layout.Describe());
@@ -795,9 +805,12 @@ namespace TizenAmbilight
 
                     // ---- 3. zone colours from the real image ----
                     dims = img.Width + "x" + img.Height;
-                    if (layout == null || layout.Total != cfg.ZoneCount || st.LastDims != dims)
+                    int curRevF = Volatile.Read(ref _configRevision);
+                    if (layout == null || layout.Total != cfg.ZoneCount || st.LastDims != dims || layoutRev != curRevF)
                     {
-                        layout = new ZoneLayout(img.Width, img.Height, cfg.ZoneCount, cfg.BandFrac, cfg.Edges);
+                        layout = new ZoneLayout(img.Width, img.Height, cfg.ZoneCount, cfg.BandFrac, cfg.Edges, cfg.LedsTop, cfg.LedsRight, cfg.LedsBottom, cfg.LedsLeft, cfg.BandPx);
+                        layoutRev = curRevF;
+                        _liveLayout = layout;
                         smoothed = null;
                         st.LastDims = dims;
                         L("zone layout: " + layout.Describe());
@@ -954,6 +967,7 @@ namespace TizenAmbilight
                     // Report `shaped` (what was actually sent), not the raw EMA state: the sample
                     // otherwise omitted the stale-fade dim, the ambient floor and the spatial blur,
                     // so it could disagree with the strip while looking authoritative.
+                    _liveSmoothed = shaped ?? smoothed;
                     MaybePost(cfg, captureDir, layout, shaped ?? smoothed, st);
 
                     // ---- RATE CAP --------------------------------------------------------------

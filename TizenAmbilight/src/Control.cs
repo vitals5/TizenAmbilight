@@ -21,6 +21,7 @@ namespace TizenAmbilight
         // while staying alive. A redeploy after that has no capture in flight to abandon.
         static bool _capturePaused;
         static bool _pauseLogged;
+        static volatile bool _pausedByApi;
 
 
         /// <summary>One-shot ACTION tokens (shutdown, crashtest) are ignored in the first body a process
@@ -37,8 +38,8 @@ namespace TizenAmbilight
             {
                 string tok = rawTok.Trim().ToLowerInvariant();
                 if (tok.Length == 0) continue;
-                if (tok == "pause") { _capturePaused = true; continue; }
-                if (tok == "run") { _capturePaused = false; _pauseLogged = false; continue; }
+                if (tok == "pause") { _capturePaused = true; _pausedByApi = false; continue; }
+                if (tok == "run") { _capturePaused = false; _pausedByApi = false; _pauseLogged = false; continue; }
                 int eq = tok.IndexOf('=');
                 if (eq <= 0) continue;
                 string k = tok.Substring(0, eq), v = tok.Substring(eq + 1);
@@ -127,6 +128,12 @@ namespace TizenAmbilight
                     case "stale": if (dv >= 0.0 && dv <= 600000.0) cfg.StaleMs = dv; break;
                     case "stalevel": if (dv >= 0.0 && dv <= 1.0) cfg.StaleLevel = dv; break;
                     case "dump":  Interlocked.Exchange(ref _dumpRequested, dv != 0 ? 1 : 0); break;
+                    case "bandpx":
+                        if (iv >= 0 && iv <= 300) { cfg.BandPx = iv; Interlocked.Increment(ref _configRevision); }
+                        break;
+                    case "bandfrac":
+                        if (dv >= 0.01 && dv <= 0.5) { cfg.BandFrac = dv; Interlocked.Increment(ref _configRevision); }
+                        break;
                 }
                 st.LastMapping = "map=" + cfg.MapOffset + " rev=" + (cfg.MapReverse ? 1 : 0) +
                                  " leds=" + cfg.LedCount + " test=" + (cfg.TestPattern ? 1 : 0) +

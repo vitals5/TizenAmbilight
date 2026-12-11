@@ -102,7 +102,7 @@ namespace TizenAmbilight
     {
         public readonly int Total;
         public readonly int LeftCount, TopCount, RightCount, BottomCount;
-        public readonly int BandX, BandY;
+        public readonly int BandX, BandY, BandPx;
         public readonly double BandFrac;
         public readonly Zone[] Zones;
         public readonly ScreenEdges Edges;
@@ -111,49 +111,89 @@ namespace TizenAmbilight
         readonly List<int[]> _runs = new List<int[]>();
 
         public ZoneLayout(int width, int height, int total, double bandFrac)
-            : this(width, height, total, bandFrac, ScreenEdges.All) { }
+            : this(width, height, total, bandFrac, ScreenEdges.All, 0, 0, 0, 0, 0) { }
 
         public ZoneLayout(int width, int height, int total, double bandFrac, ScreenEdges edges)
+            : this(width, height, total, bandFrac, edges, 0, 0, 0, 0, 0) { }
+
+        public ZoneLayout(int width, int height, int total, double bandFrac, ScreenEdges edges,
+                          int topCount, int rightCount, int bottomCount, int leftCount)
+            : this(width, height, total, bandFrac, edges, topCount, rightCount, bottomCount, leftCount, 0) { }
+
+        public ZoneLayout(int width, int height, int total, double bandFrac, ScreenEdges edges,
+                          int topCount, int rightCount, int bottomCount, int leftCount, int bandPx)
         {
             if (width < 1 || height < 1) throw new ArgumentOutOfRangeException("width/height");
-            Edges = edges & ScreenEdges.All;
-            if (total < 4) throw new ArgumentOutOfRangeException(nameof(total));
-            Total = Edges == ScreenEdges.None ? 0 : total;
+            topCount = Math.Max(0, topCount);
+            rightCount = Math.Max(0, rightCount);
+            bottomCount = Math.Max(0, bottomCount);
+            leftCount = Math.Max(0, leftCount);
+            bool explicitCounts = topCount > 0 || rightCount > 0 || bottomCount > 0 || leftCount > 0;
             BandFrac = bandFrac;
+            BandPx = Math.Max(0, bandPx);
 
-            BandX = Math.Max(1, (int)Math.Round(width * bandFrac));
-            BandY = Math.Max(1, (int)Math.Round(height * bandFrac));
-            if (BandX > width) BandX = width;
-            if (BandY > height) BandY = height;
-
-            // Keep the established all-edge rounding exactly; partial layouts redistribute only
-            // across enabled edges, with at least one zone on each enabled edge.
-            int[] counts = new int[4];                     // left, top, right, bottom
-            int[] weights = { height, width, height, width };
-            ScreenEdges[] flags = { ScreenEdges.Left, ScreenEdges.Top, ScreenEdges.Right, ScreenEdges.Bottom };
-            int perimeter = 0, remainderEdge = -1;
-            for (int i = 0; i < 4; i++)
-                if ((Edges & flags[i]) != 0) { perimeter += weights[i]; remainderEdge = i; }
-            int sum = 0;
-            for (int i = 0; i < 4; i++)
+            if (BandPx > 0)
             {
-                if ((Edges & flags[i]) == 0) continue;
-                counts[i] = Math.Max(1, (int)Math.Round(total * (weights[i] / (double)perimeter)));
-                sum += counts[i];
+                BandX = Math.Max(1, Math.Min(width, BandPx));
+                BandY = Math.Max(1, Math.Min(height, BandPx));
             }
-            while (sum < Total) { counts[remainderEdge]++; sum++; }
-            while (sum > Total && counts[remainderEdge] > 1) { counts[remainderEdge]--; sum--; }
-            while (sum > Total)
+            else
             {
-                int big = 0;
-                for (int i = 1; i < 4; i++) if (counts[i] > counts[big]) big = i;
-                counts[big]--; sum--;
+                BandX = Math.Max(1, (int)Math.Round(width * bandFrac));
+                BandY = Math.Max(1, (int)Math.Round(height * bandFrac));
+                if (BandX > width) BandX = width;
+                if (BandY > height) BandY = height;
             }
 
-            LeftCount = counts[0];
-            TopCount = counts[1];
-            RightCount = counts[2];
-            BottomCount = counts[3];
+            if (explicitCounts)
+            {
+                ScreenEdges active = ScreenEdges.None;
+                if (topCount > 0) active |= ScreenEdges.Top;
+                if (rightCount > 0) active |= ScreenEdges.Right;
+                if (bottomCount > 0) active |= ScreenEdges.Bottom;
+                if (leftCount > 0) active |= ScreenEdges.Left;
+                Edges = active;
+                TopCount = topCount;
+                RightCount = rightCount;
+                BottomCount = bottomCount;
+                LeftCount = leftCount;
+                Total = TopCount + RightCount + BottomCount + LeftCount;
+            }
+            else
+            {
+                Edges = edges & ScreenEdges.All;
+                if (total < 4) throw new ArgumentOutOfRangeException(nameof(total));
+                Total = Edges == ScreenEdges.None ? 0 : total;
+
+                // Keep the established all-edge rounding exactly; partial layouts redistribute only
+                // across enabled edges, with at least one zone on each enabled edge.
+                int[] counts = new int[4];                     // left, top, right, bottom
+                int[] weights = { height, width, height, width };
+                ScreenEdges[] flags = { ScreenEdges.Left, ScreenEdges.Top, ScreenEdges.Right, ScreenEdges.Bottom };
+                int perimeter = 0, remainderEdge = -1;
+                for (int i = 0; i < 4; i++)
+                    if ((Edges & flags[i]) != 0) { perimeter += weights[i]; remainderEdge = i; }
+                int sum = 0;
+                for (int i = 0; i < 4; i++)
+                {
+                    if ((Edges & flags[i]) == 0) continue;
+                    counts[i] = Math.Max(1, (int)Math.Round(total * (weights[i] / (double)perimeter)));
+                    sum += counts[i];
+                }
+                while (sum < Total) { counts[remainderEdge]++; sum++; }
+                while (sum > Total && counts[remainderEdge] > 1) { counts[remainderEdge]--; sum--; }
+                while (sum > Total)
+                {
+                    int big = 0;
+                    for (int i = 1; i < 4; i++) if (counts[i] > counts[big]) big = i;
+                    counts[big]--; sum--;
+                }
+
+                LeftCount = counts[0];
+                TopCount = counts[1];
+                RightCount = counts[2];
+                BottomCount = counts[3];
+            }
 
             // ---- build the zones in WALK ORDER: top (L->R), right (T->B), bottom (R->L), left (B->T) ----
             var zones = new Zone[TopCount + RightCount + BottomCount + LeftCount];
@@ -320,10 +360,12 @@ namespace TizenAmbilight
 
         public string Describe()
         {
+            string bandDesc = BandPx > 0
+                ? ("fixed " + BandPx + " px, inward from the edge")
+                : ((BandFrac * 100.0).ToString("0.#") + "% of each dimension, inward from the edge");
             return Total + " zones in clockwise edge order (" + Edges + "): top " + TopCount + " (L->R), right " +
                    RightCount + " (T->B), bottom " + BottomCount + " (R->L), left " + LeftCount +
-                   " (B->T); border band " + BandX + "x" + BandY + " px (" +
-                   (BandFrac * 100.0).ToString("0.#") + "% of each dimension, inward from the edge)";
+                   " (B->T); border band " + BandX + "x" + BandY + " px (" + bandDesc + ")";
         }
 
         /// <summary>Average every pixel of every zone in one pass over the zones. The centre of
@@ -444,9 +486,14 @@ namespace TizenAmbilight
                 }
                 else
                 {
-                    if (x0 < activeLeft) x0 = activeLeft;
-                    if (x1 > activeRight) x1 = activeRight;
+                    int activeW = activeRight - activeLeft;
+                    if (activeW <= 0) activeW = width;
+                    x0 = activeLeft + (int)Math.Round((double)zn.X0 / width * activeW);
+                    x1 = activeLeft + (int)Math.Round((double)zn.X1 / width * activeW);
+                    if (x1 <= x0) x1 = x0 + 1;
                 }
+                x0 = Math.Max(0, Math.Min(x0, width));
+                x1 = Math.Max(x0, Math.Min(x1, width));
                 if (x1 <= x0) x0 = Math.Max(0, x1 - 1);
 
                 // Letterbox handling: the TOP and BOTTOM bands keep their thickness but are slid

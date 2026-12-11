@@ -51,6 +51,8 @@ namespace TizenAmbilight
             public int TargetFps;               // cap on the capture rate; 0 = uncapped
             public double WhiteR, WhiteG, WhiteB;   // per-channel white balance
             public double BandFrac;
+            public int BandPx;          // fixed capture-plane border width in px (0 = use BandFrac)
+            public int ApiPort;         // embedded HTTP REST API port (0 = disabled)
             // ---- endpoints. Empty = that feature is off; nothing is sent anywhere by default. ----
             public string WledIp;
             public int WledPort;
@@ -71,6 +73,10 @@ namespace TizenAmbilight
             public int MapOffset;
             public bool MapReverse;
             public int LedCount;        // physical LEDs to drive; LEDs past ZoneCount are sent black
+            public int RequestedLedCount;
+            public bool EdgeTop = true, EdgeRight = true, EdgeBottom = true, EdgeLeft = true;
+            public int LedsTop, LedsRight, LedsBottom, LedsLeft;
+            public int RawLedsTop, RawLedsRight, RawLedsBottom, RawLedsLeft;
             public bool TestPattern;    // send the 4-edge colour test instead of the ambilight
             public int CompressType;    // always CaptureApi.CompressPng; kept so the report keeps compress_type
 
@@ -89,9 +95,15 @@ namespace TizenAmbilight
                     { "edge_right", (Edges & ScreenEdges.Right) != 0 },
                     { "edge_bottom", (Edges & ScreenEdges.Bottom) != 0 },
                     { "edge_left", (Edges & ScreenEdges.Left) != 0 },
+                    { "leds_top", (long)LedsTop },
+                    { "leds_right", (long)LedsRight },
+                    { "leds_bottom", (long)LedsBottom },
+                    { "leds_left", (long)LedsLeft },
                     { "led_count", (long)LedCount },
                     { "smoothing_alpha", Alpha },
                     { "border_band_frac", BandFrac },
+                    { "band_px", (long)BandPx },
+                    { "api_port", (long)ApiPort },
                     { "wled_ip", WledIp },
                     { "wled_port", (long)WledPort },
                     { "wled_timeout_s", (long)WledTimeout },
@@ -104,6 +116,76 @@ namespace TizenAmbilight
                     { "request_height", (long)RequestHeight },
                     { "compress_type", (long)CompressType },
                 };
+            }
+
+            public Dictionary<string, object> ToSettingsJson(bool includeEphemeral)
+            {
+                var d = new Dictionary<string, object>
+                {
+                    { "wledIp", WledIp ?? "" },
+                    { "wledPort", (long)WledPort },
+                    { "wledTimeout", (long)WledTimeout },
+                    { "outputEnabled", OutputEnabled },
+                    { "ledCount", (long)RequestedLedCount },
+                    { "ledsTop", (long)RawLedsTop },
+                    { "ledsRight", (long)RawLedsRight },
+                    { "ledsBottom", (long)RawLedsBottom },
+                    { "ledsLeft", (long)RawLedsLeft },
+                    { "edgeTop", EdgeTop },
+                    { "edgeRight", EdgeRight },
+                    { "edgeBottom", EdgeBottom },
+                    { "edgeLeft", EdgeLeft },
+                    { "mapOffset", (long)MapOffset },
+                    { "mapReverse", MapReverse ? 1L : 0L },
+                    { "bandPx", (long)BandPx },
+                    { "bandFrac", BandFrac },
+                    { "hdr", (long)SignalDetect.HdrMode },
+                    { "range", (long)SignalDetect.RangeMode },
+                    { "peak", VideoPlaneCapture.HdrPeakNits },
+                    { "hdrLinear", VideoPlaneCapture.LinearHdrDecode },
+                    { "gamut", Gamut },
+                    { "gamma", Gamma },
+                    { "adaptiveGamma", AdaptiveGamma ? 1L : 0L },
+                    { "gammaMin", GammaMin },
+                    { "gammaMax", GammaMax },
+                    { "adaptTau", AdaptTauS },
+                    { "saturation", Saturation },
+                    { "gain", Gain },
+                    { "black", Black },
+                    { "floor", Floor },
+                    { "chromaFadeLo", VideoPlaneCapture.ChromaFadeLo },
+                    { "chromaFadeHi", VideoPlaneCapture.ChromaFadeHi },
+                    { "alpha", Alpha },
+                    { "alphaFast", AlphaFast },
+                    { "alphaCut", AlphaCut },
+                    { "spatial", Spatial },
+                    { "punch", Punch },
+                    { "punchFrames", (long)PunchFrames },
+                    { "bars", Bars ? 1L : 0L },
+                    { "barRows", BarRows ? 1L : 0L },
+                    { "barThresh", (long)BarThresh },
+                    { "barHold", (long)BarHold },
+                    { "staleMs", StaleMs },
+                    { "staleLevel", StaleLevel },
+                    { "targetFps", (long)TargetFps },
+                    { "zoneSample", (long)ZoneSample },
+                    { "whiteR", WhiteR },
+                    { "whiteG", WhiteG },
+                    { "whiteB", WhiteB },
+                    { "ppiZones", (long)PpiCapture.PzRequested },
+                    { "ppiSettleMs", (long)PpiCapture.SleepOverrideMs },
+                    { "captureBackend", CaptureBackend ?? VideoPlaneCapture.BackendName },
+                    { "controlUrl", ControlUrl ?? "" },
+                    { "probeEndpoint", Endpoint ?? "" },
+                    { "statsIntervalSec", (long)StatsIntervalSec },
+                    { "apiPort", (long)ApiPort },
+                };
+                if (includeEphemeral)
+                {
+                    d["testPattern"] = TestPattern;
+                    d["paused"] = _capturePaused;
+                }
+                return d;
             }
         }
 
@@ -164,16 +246,19 @@ namespace TizenAmbilight
             return ConfigFile.TryGetString(key, out s) ? s.Trim() : dflt;
         }
 
-        /// <summary>Find and load config.json. The TPK puts it in <c>res/</c>; the app's assembly runs
-        /// from <c>bin/</c>, so the sibling path is the fallback if the framework directory API is
-        /// unavailable.</summary>
+        static readonly object _cfgLock = new object();
+        static int _configRevision;
+
+        static string RuntimeSettingsPath { get { return System.IO.Path.Combine(StateDir, "settings.json"); } }
+
+        /// <summary>Find and load bundled config.json plus persistent runtime settings.json.</summary>
         static void LoadConfigFile()
         {
             string resDir = ResDir();
             VideoPlaneCapture.StubDir = resDir;   // set here, before the capture backend initialises
-            ConfigFile.Load(
-                System.IO.Path.Combine(resDir, "config.json"),
-                System.IO.Path.Combine(BinResDir(), "config.json"));
+            string bundled = System.IO.Path.Combine(resDir, "config.json");
+            if (!System.IO.File.Exists(bundled)) bundled = System.IO.Path.Combine(BinResDir(), "config.json");
+            ConfigFile.LoadLayered(bundled, RuntimeSettingsPath);
         }
 
         /// <summary>The TPK's res/ folder: the framework's answer, else the sibling of bin/.</summary>
@@ -186,28 +271,79 @@ namespace TizenAmbilight
 
         static string BinResDir() { return System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory ?? "", "..", "res"); }
 
-        static Config ReadConfig()
+        static void RecomputeGeometry(Config c)
         {
-            LoadConfigFile();
-            var c = new Config();
-            // Gates every UDP send. With no wledIp configured there is nowhere to send anyway, so
-            // defaulting to true only means "drive the strip once one is configured".
-            c.OutputEnabled = PrefBool("outputEnabled", true);
-
-            // ---- strip size. Set ledCount to the strip's LED count; zones follow it unless set. ----
-            // zoneCount < ledCount leaves the extra LEDs black (e.g. LEDs hidden behind a stand).
-            int leds = PrefInt("ledCount", 0), zones = PrefInt("zoneCount", 0);
-            if (leds <= 0 && zones <= 0) { leds = DefaultZoneCount; zones = DefaultZoneCount; }
-            else if (zones <= 0) zones = leds;
-            else if (leds <= 0) leds = zones;
-            c.ZoneCount = Math.Max(4, Math.Min(WledOutput.MaxDrgbLeds, zones));
-            c.LedCount = Math.Max(4, Math.Min(WledOutput.MaxDrgbLeds, leds));
+            int leds = c.RequestedLedCount;
+            int zones = 0;
+            if (leds <= 0) { c.LedCount = DefaultZoneCount; c.ZoneCount = DefaultZoneCount; }
+            else
+            {
+                zones = leds;
+                c.ZoneCount = Math.Max(4, Math.Min(WledOutput.MaxDrgbLeds, zones));
+                c.LedCount = Math.Max(4, Math.Min(WledOutput.MaxDrgbLeds, leds));
+            }
 
             c.Edges = ScreenEdges.None;
-            if (PrefBool("edgeTop", true)) c.Edges |= ScreenEdges.Top;
-            if (PrefBool("edgeRight", true)) c.Edges |= ScreenEdges.Right;
-            if (PrefBool("edgeBottom", true)) c.Edges |= ScreenEdges.Bottom;
-            if (PrefBool("edgeLeft", true)) c.Edges |= ScreenEdges.Left;
+            if (c.EdgeTop) c.Edges |= ScreenEdges.Top;
+            if (c.EdgeRight) c.Edges |= ScreenEdges.Right;
+            if (c.EdgeBottom) c.Edges |= ScreenEdges.Bottom;
+            if (c.EdgeLeft) c.Edges |= ScreenEdges.Left;
+
+            int lt = c.EdgeTop ? Math.Max(0, c.RawLedsTop) : 0;
+            int lr = c.EdgeRight ? Math.Max(0, c.RawLedsRight) : 0;
+            int lb = c.EdgeBottom ? Math.Max(0, c.RawLedsBottom) : 0;
+            int ll = c.EdgeLeft ? Math.Max(0, c.RawLedsLeft) : 0;
+            int edgeSum = lt + lr + lb + ll;
+            if (edgeSum > 0)
+            {
+                int[] ec = { lt, lr, lb, ll };
+                while (edgeSum > WledOutput.MaxDrgbLeds)
+                {
+                    int big = 0;
+                    for (int i = 1; i < 4; i++) if (ec[i] > ec[big]) big = i;
+                    ec[big]--;
+                    edgeSum--;
+                }
+                c.LedsTop = ec[0]; c.LedsRight = ec[1]; c.LedsBottom = ec[2]; c.LedsLeft = ec[3];
+                c.Edges = ScreenEdges.None;
+                if (c.LedsTop > 0) c.Edges |= ScreenEdges.Top;
+                if (c.LedsRight > 0) c.Edges |= ScreenEdges.Right;
+                if (c.LedsBottom > 0) c.Edges |= ScreenEdges.Bottom;
+                if (c.LedsLeft > 0) c.Edges |= ScreenEdges.Left;
+                c.ZoneCount = edgeSum;
+                c.LedCount = Math.Max(edgeSum, Math.Min(WledOutput.MaxDrgbLeds, leds > 0 ? leds : edgeSum));
+            }
+            else
+            {
+                c.LedsTop = c.LedsRight = c.LedsBottom = c.LedsLeft = 0;
+            }
+            c.MapOffset = c.ZoneCount > 0 ? ((c.MapOffset % c.ZoneCount) + c.ZoneCount) % c.ZoneCount : 0;
+        }
+
+        static Config ReadConfig(Config target = null)
+        {
+            LoadConfigFile();
+            var c = target ?? new Config();
+            c.OutputEnabled = PrefBool("outputEnabled", true);
+
+            c.RequestedLedCount = Math.Max(0, Math.Min(WledOutput.MaxDrgbLeds, PrefInt("ledCount", 0)));
+            c.EdgeTop = PrefBool("edgeTop", true);
+            c.EdgeRight = PrefBool("edgeRight", true);
+            c.EdgeBottom = PrefBool("edgeBottom", true);
+            c.EdgeLeft = PrefBool("edgeLeft", true);
+            c.RawLedsTop = Math.Max(0, PrefInt("ledsTop", 0));
+            c.RawLedsRight = Math.Max(0, PrefInt("ledsRight", 0));
+            c.RawLedsBottom = Math.Max(0, PrefInt("ledsBottom", 0));
+            c.RawLedsLeft = Math.Max(0, PrefInt("ledsLeft", 0));
+            c.MapOffset = PrefInt("mapOffset", 0);
+            RecomputeGeometry(c);
+            int zonesPref = PrefInt("zoneCount", 0);
+            if (c.LedsTop + c.LedsRight + c.LedsBottom + c.LedsLeft == 0 && zonesPref > 0)
+            {
+                c.ZoneCount = Math.Max(4, Math.Min(WledOutput.MaxDrgbLeds, zonesPref));
+                if (c.RequestedLedCount <= 0) c.LedCount = c.ZoneCount;
+                c.MapOffset = c.ZoneCount > 0 ? ((c.MapOffset % c.ZoneCount) + c.ZoneCount) % c.ZoneCount : 0;
+            }
 
             c.Alpha = PrefDouble("alpha", 0.25);
             if (c.Alpha <= 0.0) c.Alpha = 1.0;
@@ -311,13 +447,11 @@ namespace TizenAmbilight
             SignalDetect.RangeMode = Math.Max(0, Math.Min(2, PrefInt("range", 0)));
             // HDR reference white in nits: what maps to full scale. 203 is the BT.2408 diffuse white.
             VideoPlaneCapture.HdrPeakNits = Math.Max(100.0, Math.Min(4000.0, PrefDouble("peak", 203.0)));
+            VideoPlaneCapture.LinearHdrDecode = PrefInt("hdrLinear", 1) != 0;
+            VideoPlaneCapture.ChromaFadeLo = Math.Max(0.0, Math.Min(255.0, PrefDouble("chromaFadeLo", 18.0)));
+            VideoPlaneCapture.ChromaFadeHi = Math.Max(0.0, Math.Min(255.0, PrefDouble("chromaFadeHi", 40.0)));
             c.Gamut = PrefInt("gamut", 1) != 0;
-            // Stride 3 scans ~9x fewer pixels per zone at 1.4% mean error against every pixel. Zone
-            // extraction, not capture, was the frame-rate ceiling.
             c.ZoneSample = Math.Max(1, Math.Min(8, PrefInt("zoneSample", 3)));
-            // RESOURCE CAP. Uncapped the loop runs at ~55 fps, but ambient light reads as continuous
-            // at ~25. Capping removes whole capture calls (about two thirds of a frame) instead of
-            // shaving cheap arithmetic.
             c.TargetFps = Math.Max(0, Math.Min(120, PrefInt("targetFps", 25)));
             c.WhiteR = Math.Max(0.1, Math.Min(4.0, PrefDouble("whiteR", 1.0)));
             c.WhiteG = Math.Max(0.1, Math.Min(4.0, PrefDouble("whiteG", 1.0)));
@@ -325,6 +459,9 @@ namespace TizenAmbilight
             c.BandFrac = PrefDouble("bandFrac", 0.08);
             if (c.BandFrac <= 0.0) c.BandFrac = 0.08;
             if (c.BandFrac > 0.5) c.BandFrac = 0.5;
+            c.BandPx = Math.Max(0, Math.Min(300, PrefInt("bandPx", 0)));
+            int ap = PrefInt("apiPort", 8765);
+            c.ApiPort = (ap == 0) ? 0 : Math.Max(1024, Math.Min(65535, ap));
 
             // ---- endpoints: all empty by default, so a fresh install sends nothing anywhere ----
             c.WledIp = PrefString("wledIp", "");
@@ -341,7 +478,7 @@ namespace TizenAmbilight
 
             // ---- mapping: which LED shows zone 0, and which way the ring runs ----
             c.MapOffset = PrefInt("mapOffset", 0);
-            c.MapOffset = ((c.MapOffset % c.ZoneCount) + c.ZoneCount) % c.ZoneCount;
+            c.MapOffset = c.ZoneCount > 0 ? ((c.MapOffset % c.ZoneCount) + c.ZoneCount) % c.ZoneCount : 0;
             c.MapReverse = PrefInt("mapReverse", 0) != 0;
 
             c.CaptureBackend = PrefString("captureBackend", VideoPlaneCapture.BackendName);
@@ -361,6 +498,313 @@ namespace TizenAmbilight
             // PNG is the only format the file backend decodes, so it is not a setting.
             c.CompressType = CaptureApi.CompressPng;
             return c;
+        }
+
+        static bool TryObjBool(object o, out bool val)
+        {
+            val = false;
+            if (o is bool) { val = (bool)o; return true; }
+            if (o is double)
+            {
+                double d = (double)o;
+                if (double.IsNaN(d) || double.IsInfinity(d)) return false;
+                val = d != 0.0; return true;
+            }
+            if (o is string)
+            {
+                string s = ((string)o).Trim().ToLowerInvariant();
+                if (s == "true" || s == "1" || s == "yes" || s == "on") { val = true; return true; }
+                if (s == "false" || s == "0" || s == "no" || s == "off") { val = false; return true; }
+            }
+            return false;
+        }
+
+        static bool TryObjDouble(object o, out double val)
+        {
+            val = 0;
+            if (o is double) val = (double)o;
+            else if (o is bool) val = (bool)o ? 1.0 : 0.0;
+            else if (o is string)
+            {
+                if (!double.TryParse(((string)o).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out val))
+                    return false;
+            }
+            else return false;
+            return !double.IsNaN(val) && !double.IsInfinity(val);
+        }
+
+        static bool TryObjInt(object o, out int val)
+        {
+            val = 0;
+            double d;
+            if (!TryObjDouble(o, out d) || d < int.MinValue || d > int.MaxValue) return false;
+            val = (int)Math.Round(d);
+            return true;
+        }
+
+        static double Clamp(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? hi : v); }
+        static int ClampInt(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+        static void SaveRuntimeSettingsLocked(Config cfg)
+        {
+            string dir = StateDir;
+            System.IO.Directory.CreateDirectory(dir);
+            string path = RuntimeSettingsPath;
+            string tmp = path + ".tmp";
+            System.IO.File.WriteAllText(tmp, Json.ToJson(cfg.ToSettingsJson(false)) + "\n", System.Text.Encoding.UTF8);
+            if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+            System.IO.File.Move(tmp, path);
+        }
+
+        static List<string> ApplySettingsPatch(Config cfg, Dictionary<string, object> patch, bool persist)
+        {
+            var applied = new List<string>();
+            bool geomChanged = false;
+            bool needBlackout = false;
+            string prevIp = null;
+            int prevPort = 21324, prevLeds = 0;
+
+            lock (_cfgLock)
+            {
+                bool prevOut = cfg.OutputEnabled;
+                prevIp = cfg.WledIp;
+                prevPort = cfg.WledPort;
+                prevLeds = cfg.LedCount;
+
+                foreach (var kv in patch)
+                {
+                    string k = kv.Key;
+                    object v = kv.Value;
+                    bool bv; int iv; double dv;
+                    switch (k)
+                    {
+                        case "wledIp":
+                            if (v is string) { cfg.WledIp = ((string)v).Trim(); applied.Add(k); }
+                            break;
+                        case "wledPort":
+                            if (TryObjInt(v, out iv)) { cfg.WledPort = ClampInt(iv, 1, 65535); applied.Add(k); }
+                            break;
+                        case "wledTimeout":
+                            if (TryObjInt(v, out iv)) { cfg.WledTimeout = ClampInt(iv, 1, 255); applied.Add(k); }
+                            break;
+                        case "outputEnabled":
+                            if (TryObjBool(v, out bv)) { cfg.OutputEnabled = bv; applied.Add(k); }
+                            break;
+                        case "ledCount":
+                            if (TryObjInt(v, out iv)) { cfg.RequestedLedCount = ClampInt(iv, 0, WledOutput.MaxDrgbLeds); geomChanged = true; applied.Add(k); }
+                            break;
+                        case "ledsTop":
+                            if (TryObjInt(v, out iv)) { cfg.RawLedsTop = Math.Max(0, iv); geomChanged = true; applied.Add(k); }
+                            break;
+                        case "ledsRight":
+                            if (TryObjInt(v, out iv)) { cfg.RawLedsRight = Math.Max(0, iv); geomChanged = true; applied.Add(k); }
+                            break;
+                        case "ledsBottom":
+                            if (TryObjInt(v, out iv)) { cfg.RawLedsBottom = Math.Max(0, iv); geomChanged = true; applied.Add(k); }
+                            break;
+                        case "ledsLeft":
+                            if (TryObjInt(v, out iv)) { cfg.RawLedsLeft = Math.Max(0, iv); geomChanged = true; applied.Add(k); }
+                            break;
+                        case "edgeTop":
+                            if (TryObjBool(v, out bv)) { cfg.EdgeTop = bv; geomChanged = true; applied.Add(k); }
+                            break;
+                        case "edgeRight":
+                            if (TryObjBool(v, out bv)) { cfg.EdgeRight = bv; geomChanged = true; applied.Add(k); }
+                            break;
+                        case "edgeBottom":
+                            if (TryObjBool(v, out bv)) { cfg.EdgeBottom = bv; geomChanged = true; applied.Add(k); }
+                            break;
+                        case "edgeLeft":
+                            if (TryObjBool(v, out bv)) { cfg.EdgeLeft = bv; geomChanged = true; applied.Add(k); }
+                            break;
+                        case "mapOffset":
+                            if (TryObjInt(v, out iv)) { cfg.MapOffset = iv; geomChanged = true; applied.Add(k); }
+                            break;
+                        case "mapReverse":
+                            if (TryObjBool(v, out bv)) { cfg.MapReverse = bv; applied.Add(k); }
+                            break;
+                        case "bandPx":
+                            if (TryObjInt(v, out iv)) { cfg.BandPx = ClampInt(iv, 0, 300); geomChanged = true; applied.Add(k); }
+                            break;
+                        case "bandFrac":
+                            if (TryObjDouble(v, out dv) && dv > 0.0) { cfg.BandFrac = Clamp(dv, 0.01, 0.5); geomChanged = true; applied.Add(k); }
+                            break;
+                        case "hdr":
+                            if (TryObjInt(v, out iv))
+                            {
+                                SignalDetect.HdrMode = iv == 0 ? 0 : iv == 2 ? 2 : 1;
+                                if (SignalDetect.HdrMode == 2) AvocHdr.Start();
+                                applied.Add(k);
+                            }
+                            break;
+                        case "range":
+                            if (TryObjInt(v, out iv)) { SignalDetect.RangeMode = ClampInt(iv, 0, 2); applied.Add(k); }
+                            break;
+                        case "peak":
+                            if (TryObjDouble(v, out dv)) { VideoPlaneCapture.HdrPeakNits = Clamp(dv, 100.0, 4000.0); applied.Add(k); }
+                            break;
+                        case "hdrLinear":
+                            if (TryObjBool(v, out bv)) { VideoPlaneCapture.LinearHdrDecode = bv; applied.Add(k); }
+                            break;
+                        case "gamut":
+                            if (TryObjBool(v, out bv)) { cfg.Gamut = bv; applied.Add(k); }
+                            break;
+                        case "gamma":
+                            if (TryObjDouble(v, out dv)) { cfg.Gamma = Clamp(dv, 1.0, 4.0); applied.Add(k); }
+                            break;
+                        case "adaptiveGamma":
+                            if (TryObjBool(v, out bv)) { cfg.AdaptiveGamma = bv; applied.Add(k); }
+                            break;
+                        case "gammaMin":
+                            if (TryObjDouble(v, out dv)) { cfg.GammaMin = Clamp(dv, 0.5, 3.0); if (cfg.GammaMax < cfg.GammaMin) cfg.GammaMax = cfg.GammaMin; applied.Add(k); }
+                            break;
+                        case "gammaMax":
+                            if (TryObjDouble(v, out dv)) { cfg.GammaMax = Clamp(dv, cfg.GammaMin, 4.0); applied.Add(k); }
+                            break;
+                        case "adaptTau":
+                            if (TryObjDouble(v, out dv)) { cfg.AdaptTauS = Clamp(dv, 0.2, 60.0); applied.Add(k); }
+                            break;
+                        case "saturation":
+                            if (TryObjDouble(v, out dv)) { cfg.Saturation = Clamp(dv, 0.0, 4.0); applied.Add(k); }
+                            break;
+                        case "gain":
+                            if (TryObjDouble(v, out dv)) { cfg.Gain = Clamp(dv, 0.1, 8.0); applied.Add(k); }
+                            break;
+                        case "black":
+                            if (TryObjDouble(v, out dv)) { cfg.Black = Clamp(dv, 0.0, 200.0); applied.Add(k); }
+                            break;
+                        case "floor":
+                            if (TryObjDouble(v, out dv)) { cfg.Floor = Clamp(dv, 0.0, 255.0); applied.Add(k); }
+                            break;
+                        case "chromaFadeLo":
+                            if (TryObjDouble(v, out dv)) { VideoPlaneCapture.ChromaFadeLo = Clamp(dv, 0.0, 255.0); applied.Add(k); }
+                            break;
+                        case "chromaFadeHi":
+                            if (TryObjDouble(v, out dv)) { VideoPlaneCapture.ChromaFadeHi = Clamp(dv, 0.0, 255.0); applied.Add(k); }
+                            break;
+                        case "alpha":
+                            if (TryObjDouble(v, out dv)) { cfg.Alpha = Clamp(dv, 0.02, 1.0); if (cfg.AlphaFast < cfg.Alpha) cfg.AlphaFast = cfg.Alpha; applied.Add(k); }
+                            break;
+                        case "alphaFast":
+                            if (TryObjDouble(v, out dv)) { cfg.AlphaFast = Clamp(dv, cfg.Alpha, 1.0); applied.Add(k); }
+                            break;
+                        case "alphaCut":
+                            if (TryObjDouble(v, out dv)) { cfg.AlphaCut = Clamp(dv, 0.0, 200.0); applied.Add(k); }
+                            break;
+                        case "spatial":
+                            if (TryObjDouble(v, out dv)) { cfg.Spatial = Clamp(dv, 0.0, 1.0); applied.Add(k); }
+                            break;
+                        case "punch":
+                            if (TryObjDouble(v, out dv)) { cfg.Punch = Clamp(dv, 0.0, 1.0); applied.Add(k); }
+                            break;
+                        case "punchFrames":
+                            if (TryObjInt(v, out iv)) { cfg.PunchFrames = ClampInt(iv, 0, 60); applied.Add(k); }
+                            break;
+                        case "bars":
+                            if (TryObjBool(v, out bv)) { cfg.Bars = bv; applied.Add(k); }
+                            break;
+                        case "barRows":
+                            if (TryObjBool(v, out bv)) { cfg.BarRows = bv; applied.Add(k); }
+                            break;
+                        case "barThresh":
+                            if (TryObjInt(v, out iv)) { cfg.BarThresh = ClampInt(iv, 17, 80); applied.Add(k); }
+                            break;
+                        case "barHold":
+                            if (TryObjInt(v, out iv)) { cfg.BarHold = ClampInt(iv, 1, 90); applied.Add(k); }
+                            break;
+                        case "staleMs":
+                            if (TryObjDouble(v, out dv)) { cfg.StaleMs = Math.Max(0.0, dv); applied.Add(k); }
+                            break;
+                        case "staleLevel":
+                            if (TryObjDouble(v, out dv)) { cfg.StaleLevel = Clamp(dv, 0.0, 1.0); applied.Add(k); }
+                            break;
+                        case "targetFps":
+                            if (TryObjInt(v, out iv)) { cfg.TargetFps = ClampInt(iv, 0, 120); applied.Add(k); }
+                            break;
+                        case "zoneSample":
+                            if (TryObjInt(v, out iv)) { cfg.ZoneSample = ClampInt(iv, 1, 8); applied.Add(k); }
+                            break;
+                        case "whiteR":
+                            if (TryObjDouble(v, out dv)) { cfg.WhiteR = Clamp(dv, 0.1, 4.0); applied.Add(k); }
+                            break;
+                        case "whiteG":
+                            if (TryObjDouble(v, out dv)) { cfg.WhiteG = Clamp(dv, 0.1, 4.0); applied.Add(k); }
+                            break;
+                        case "whiteB":
+                            if (TryObjDouble(v, out dv)) { cfg.WhiteB = Clamp(dv, 0.1, 4.0); applied.Add(k); }
+                            break;
+                        case "ppiZones":
+                            if (TryObjInt(v, out iv)) { PpiCapture.PzRequested = ClampInt(iv, 4, 73); applied.Add(k); }
+                            break;
+                        case "ppiSettleMs":
+                            if (TryObjInt(v, out iv)) { PpiCapture.SleepOverrideMs = ClampInt(iv, -1, 200); applied.Add(k); }
+                            break;
+                        case "captureBackend":
+                            if (v is string)
+                            {
+                                string bs = ((string)v).Trim();
+                                if (bs == VideoPlaneCapture.BackendName || bs == "file" || bs == PpiCapture.BackendName)
+                                { cfg.CaptureBackend = bs; applied.Add(k); }
+                            }
+                            break;
+                        case "controlUrl":
+                            if (v is string) { cfg.ControlUrl = ((string)v).Trim(); applied.Add(k); }
+                            break;
+                        case "probeEndpoint":
+                            if (v is string) { cfg.Endpoint = ((string)v).Trim().TrimEnd('/'); applied.Add(k); }
+                            break;
+                        case "statsIntervalSec":
+                            if (TryObjInt(v, out iv)) { cfg.StatsIntervalSec = Math.Max(1, iv); applied.Add(k); }
+                            break;
+                        case "apiPort":
+                            if (TryObjInt(v, out iv)) { cfg.ApiPort = (iv == 0) ? 0 : ClampInt(iv, 1024, 65535); applied.Add(k); }
+                            break;
+                        case "testPattern":
+                            if (TryObjBool(v, out bv)) { cfg.TestPattern = bv; applied.Add(k); }
+                            break;
+                        case "paused":
+                            if (TryObjBool(v, out bv)) { _capturePaused = bv; _pausedByApi = bv; if (!bv) _pauseLogged = false; applied.Add(k); }
+                            break;
+                    }
+                }
+
+                if (geomChanged)
+                {
+                    RecomputeGeometry(cfg);
+                    Interlocked.Increment(ref _configRevision);
+                }
+
+                if (prevOut && !string.IsNullOrEmpty(prevIp) && (!cfg.OutputEnabled || cfg.WledIp != prevIp))
+                    needBlackout = true;
+
+                if (persist) SaveRuntimeSettingsLocked(cfg);
+            }
+
+            if (needBlackout) WledOutput.SendBlackout(prevIp, prevPort, prevLeds);
+            L("settings updated (" + string.Join(",", applied.ToArray()) + ")");
+            return applied;
+        }
+
+        static void ResetRuntimeSettings(Config cfg)
+        {
+            string prevIp; int prevPort, prevLeds; bool prevOut;
+            lock (_cfgLock)
+            {
+                prevOut = cfg.OutputEnabled;
+                prevIp = cfg.WledIp;
+                prevPort = cfg.WledPort;
+                prevLeds = cfg.LedCount;
+                if (System.IO.File.Exists(RuntimeSettingsPath)) System.IO.File.Delete(RuntimeSettingsPath);
+                ReadConfig(cfg);
+                cfg.TestPattern = false;
+                _capturePaused = false;
+                _pausedByApi = false;
+                _pauseLogged = false;
+                Interlocked.Increment(ref _configRevision);
+            }
+            if (prevOut && !string.IsNullOrEmpty(prevIp) && (!cfg.OutputEnabled || cfg.WledIp != prevIp))
+                WledOutput.SendBlackout(prevIp, prevPort, prevLeds);
+            L("runtime settings reset to bundled defaults");
         }
 
         /// <summary>Zones (and LEDs) when neither ledCount nor zoneCount is configured.</summary>

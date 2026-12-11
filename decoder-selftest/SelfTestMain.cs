@@ -601,6 +601,99 @@ namespace DecoderSelfTest
             var disabled = new ZoneLayout(80, 40, 8, 0.1, ScreenEdges.None);
             Check(disabled.Extract(image).Count == 0 && disabled.SampleZones(24).Length == 0,
                   "all edges disabled produces no sampling zones", "runtime holds the WLED blackout");
+
+            Console.WriteLine();
+            Console.WriteLine("[per-edge] explicit LED counts per side");
+            var per4 = new ZoneLayout(720, 540, 122, 0.08, ScreenEdges.All, 40, 22, 38, 22);
+            Check(per4.Total == 122 && per4.TopCount == 40 && per4.RightCount == 22
+                  && per4.BottomCount == 38 && per4.LeftCount == 22 && per4.Edges == ScreenEdges.All
+                  && per4.Next[121] == 0 && per4.Previous[0] == 121,
+                  "explicit 4-edge counts override 4:3 auto split with closed ring",
+                  "top=40 right=22 bottom=38 left=22");
+
+            var per3 = new ZoneLayout(720, 540, 75, 0.08, ScreenEdges.All, 35, 20, 0, 20);
+            Check(per3.Total == 75 && per3.TopCount == 35 && per3.RightCount == 20
+                  && per3.BottomCount == 0 && per3.LeftCount == 20
+                  && per3.Edges == (ScreenEdges.Top | ScreenEdges.Right | ScreenEdges.Left)
+                  && per3.Next[54] == 54 && per3.Previous[55] == 55
+                  && per3.Next[74] == 0 && per3.Previous[0] == 74,
+                  "explicit 3-edge counts (bottom=0) drop missing edge without wraparound across gap",
+                  "top=35 right=20 bottom=0 left=20");
+
+            var autoZero = new ZoneLayout(720, 540, 73, 0.08, ScreenEdges.All, 0, 0, 0, 0);
+            var autoOrig = new ZoneLayout(720, 540, 73, 0.08, ScreenEdges.All);
+            Check(autoZero.TopCount == autoOrig.TopCount && autoZero.RightCount == autoOrig.RightCount
+                  && autoZero.BottomCount == autoOrig.BottomCount && autoZero.LeftCount == autoOrig.LeftCount,
+                  "all-zero explicit counts match automatic proportional layout",
+                  autoZero.TopCount + "/" + autoZero.RightCount + "/" + autoZero.BottomCount + "/" + autoZero.LeftCount);
+
+            Console.WriteLine();
+            Console.WriteLine("[bandPx] fixed pixel border width and black-bar active-picture remapping");
+            var fixedBand = new ZoneLayout(720, 540, 73, 0.08, ScreenEdges.All, 20, 10, 20, 10, 30);
+            Check(fixedBand.BandPx == 30 && fixedBand.BandX == 30 && fixedBand.BandY == 30
+                  && (fixedBand.Zones[0].Y1 - fixedBand.Zones[0].Y0) == 30
+                  && (fixedBand.Zones[20].X1 - fixedBand.Zones[20].X0) == 30
+                  && (fixedBand.Zones[30].Y1 - fixedBand.Zones[30].Y0) == 30
+                  && (fixedBand.Zones[50].X1 - fixedBand.Zones[50].X0) == 30,
+                  "bandPx=30 sets exact 30px border depth on all 4 edges",
+                  "BandX=" + fixedBand.BandX + " BandY=" + fixedBand.BandY);
+
+            int fw = 720, fh = 540;
+            int aTop = 60, aBottom = 480, aLeft = 80, aRight = 640;
+            var barLayout = new ZoneLayout(fw, fh, 40, 0.08, ScreenEdges.All, 10, 10, 10, 10, 20);
+            byte[] ny = new byte[fw * fh];
+            byte[] nc = new byte[fw * (fh / 2)];
+            for (int y = 0; y < fh; y++)
+            {
+                for (int x = 0; x < fw; x++)
+                {
+                    bool inActive = x >= aLeft && x < aRight && y >= aTop && y < aBottom;
+                    bool inBorder = inActive && (y < aTop + 20 || y >= aBottom - 20 || x < aLeft + 20 || x >= aRight - 20);
+                    ny[y * fw + x] = (byte)(!inActive ? 16 : inBorder ? 63 : 128);
+                    if ((y & 1) == 0 && (x & 1) == 0)
+                    {
+                        int ci = (y >> 1) * fw + x;
+                        nc[ci] = (byte)(inBorder ? 102 : 128);
+                        nc[ci + 1] = (byte)(inBorder ? 240 : 128);
+                    }
+                }
+            }
+            int prevRange = SignalDetect.RangeMode;
+            double prevLo = VideoPlaneCapture.ChromaFadeLo, prevHi = VideoPlaneCapture.ChromaFadeHi;
+            SignalDetect.RangeMode = 2; // limited SDR BT.709
+            VideoPlaneCapture.ChromaFadeLo = 0; VideoPlaneCapture.ChromaFadeHi = 0;
+            ZoneColors barCols = barLayout.ExtractYuv(ny, nc, fw, fh, 1.0, 1.0, 1.0, 1.0, false, false,
+                                                      fw, fw, 1, aTop, aBottom, aLeft, aRight);
+            SignalDetect.RangeMode = prevRange;
+            VideoPlaneCapture.ChromaFadeLo = prevLo; VideoPlaneCapture.ChromaFadeHi = prevHi;
+            bool allRed = true;
+            for (int z = 0; z < barCols.Count; z++)
+                allRed &= barCols.R[z] >= 200 && barCols.G[z] <= 30 && barCols.B[z] <= 30;
+            Check(allRed, "bandPx=20 inside letterbox+pillarbox samples active border on all 4 edges",
+                  "top=" + barCols.R[0] + "/" + barCols.G[0] + "/" + barCols.B[0]
+                  + " right=" + barCols.R[10] + "/" + barCols.G[10] + "/" + barCols.B[10]
+                  + " bottom=" + barCols.R[20] + "/" + barCols.G[20] + "/" + barCols.B[20]
+                  + " left=" + barCols.R[30] + "/" + barCols.G[30] + "/" + barCols.B[30]);
+
+            string f1 = Path.Combine(Path.GetTempPath(), "amb-layer1-" + Guid.NewGuid().ToString("N") + ".json");
+            string f2 = Path.Combine(Path.GetTempPath(), "amb-layer2-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                File.WriteAllText(f1, "{\"wledIp\":\"192.168.1.10\",\"bandPx\":15,\"bars\":0}");
+                File.WriteAllText(f2, "{\"bandPx\":40,\"bars\":1}");
+                ConfigFile.LoadLayered(f1, f2);
+                double bp = 0, br = 0; string wip = "";
+                Check(ConfigFile.TryGetString("wledIp", out wip) && wip == "192.168.1.10"
+                      && ConfigFile.TryGetDouble("bandPx", out bp) && bp == 40
+                      && ConfigFile.TryGetDouble("bars", out br) && br == 1,
+                      "ConfigFile.LoadLayered merges base + persistent runtime layer",
+                      "wledIp=" + wip + " bandPx=" + bp + " bars=" + br);
+            }
+            finally
+            {
+                try { File.Delete(f1); } catch { }
+                try { File.Delete(f2); } catch { }
+            }
         }
 
         static bool Throws(Action a)

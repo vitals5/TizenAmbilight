@@ -4,7 +4,7 @@
        JSON reader/writer and the capture P/Invoke are all first-party code. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>tizen90</TargetFramework>
+    <TargetFramework>tizen60</TargetFramework>
     <RootNamespace>TizenAmbilight</RootNamespace>
     <AssemblyName>TizenAmbilight</AssemblyName>
     <NoWarn>$(NoWarn);CS0649</NoWarn>

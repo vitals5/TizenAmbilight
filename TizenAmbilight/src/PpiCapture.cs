@@ -109,9 +109,16 @@ namespace TizenAmbilight
 
         static string Fail(string e) { InitError = e; return e; }
 
-        public static string Init(int zoneCount, double bandFrac, ScreenEdges edges = ScreenEdges.All)
+        public static string Init(int zoneCount, double bandFrac, ScreenEdges edges = ScreenEdges.All,
+                                  int ledsTop = 0, int ledsRight = 0, int ledsBottom = 0, int ledsLeft = 0, int bandPx = 0)
         {
-            if (_cond != null && _geomReady && _zones == zoneCount && _geomLayout.Edges == edges) return null;
+            bool explicitCounts = ledsTop > 0 || ledsRight > 0 || ledsBottom > 0 || ledsLeft > 0;
+            int normBandPx = Math.Max(0, bandPx);
+            if (_cond != null && _geomReady && _geomLayout != null && _zones == zoneCount && _geomLayout.Edges == edges &&
+                _geomLayout.BandPx == normBandPx && Math.Abs(_geomLayout.BandFrac - bandFrac) < 1e-6 &&
+                (!explicitCounts || (_geomLayout.TopCount == ledsTop && _geomLayout.RightCount == ledsRight &&
+                                     _geomLayout.BottomCount == ledsBottom && _geomLayout.LeftCount == ledsLeft)))
+                return null;
             try
             {
                 if (_cond == null)
@@ -169,7 +176,8 @@ namespace TizenAmbilight
                 // Zone centres come from the SAME ZoneLayout class the video plane uses (clockwise from the
                 // top-left), at the plane's aspect, scaled into the panel's measure space - so zone i here is
                 // zone i downstream, and the LED mapping needs no special case.
-                var layout = new ZoneLayout(VideoPlaneCapture.PlaneW, VideoPlaneCapture.PlaneH, zoneCount, bandFrac, edges);
+                var layout = new ZoneLayout(VideoPlaneCapture.PlaneW, VideoPlaneCapture.PlaneH, zoneCount, bandFrac, edges,
+                                            ledsTop, ledsRight, ledsBottom, ledsLeft, normBandPx);
                 int n = layout.Zones.Length;
                 var px = new int[n]; var py = new int[n];
                 var fx2 = new double[n]; var fy2 = new double[n];
