@@ -1,9 +1,6 @@
 # TizenAmbilight
 
-[![pipeline](https://gitlab.com/ritwick7/TizenAmbilight/badges/master/pipeline.svg)](https://gitlab.com/ritwick7/TizenAmbilight/-/pipelines)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![site](https://img.shields.io/badge/site-ritwickverma.dev-ff6f00)](https://www.ritwickverma.dev/)
-[![tip](https://img.shields.io/badge/tip-buy_covfefe_for_Ritwick-e91e63)](https://buycovfefefor.ritwickverma.dev/)
 
 > [!NOTE]
 > **Original Author & Upstream Project:** Almost the entire core codebase, capture reverse-engineering, HDR/gamut pipeline, and architecture of TizenAmbilight were created by **Ritwick Verma** — original repository: **https://github.com/RitwickVerma/TizenAmbilight**.
