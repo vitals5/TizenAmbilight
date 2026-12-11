@@ -694,6 +694,16 @@ namespace DecoderSelfTest
                 try { File.Delete(f1); } catch { }
                 try { File.Delete(f2); } catch { }
             }
+
+            var tpLay = new ZoneLayout(720, 540, 14, 0.08, ScreenEdges.All, 4, 3, 4, 3, 0);
+            ZoneColors tp = ZoneLayout.BuildTestPattern(tpLay);
+            Check(tp.Count == 14
+                  && tp.R[0] == 255 && tp.G[0] == 0 && tp.B[0] == 0
+                  && tp.R[4] == 0 && tp.G[4] == 255 && tp.B[4] == 0
+                  && tp.R[7] == 0 && tp.G[7] == 0 && tp.B[7] == 255
+                  && tp.R[11] == 255 && tp.G[11] == 255 && tp.B[11] == 0,
+                  "ZoneLayout.BuildTestPattern assigns top=red, right=green, bottom=blue, left=yellow",
+                  "count=" + tp.Count);
         }
 
         static bool Throws(Action a)

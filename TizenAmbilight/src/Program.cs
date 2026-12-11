@@ -908,27 +908,11 @@ namespace TizenAmbilight
                     if (cfg.Floor > 0) Colors.ApplyFloor(shaped, cfg.Floor);
 
                     // ---- 5. output (only when enabled AND a strip is configured) ----
+                    ZoneColors preview = (cfg.TestPattern && layout != null)
+                        ? ZoneLayout.BuildTestPattern(layout) : (shaped ?? smoothed);
                     if (CanSend(cfg))
                     {
-                        ZoneColors toSend = shaped;
-                        if (cfg.TestPattern && layout != null)
-                        {
-                            // 4-edge colour test, built in OUR zone order so the mapping is visible:
-                            // top=red, right=green, bottom=blue, left=yellow
-                            var tp = new ZoneColors(layout.Total);
-                            int k0 = 0;
-                            for (int e = 0; e < 4; e++)
-                            {
-                                int cnt = (e == 0) ? layout.TopCount : (e == 1) ? layout.RightCount
-                                        : (e == 2) ? layout.BottomCount : layout.LeftCount;
-                                byte r = (byte)(e == 0 ? 255 : (e == 2 ? 0 : (e == 3 ? 255 : 0)));
-                                byte g = (byte)(e == 1 ? 255 : (e == 3 ? 255 : 0));
-                                byte b = (byte)(e == 2 ? 255 : 0);
-                                for (int q = 0; q < cnt && k0 < layout.Total; q++, k0++)
-                                { tp.R[k0] = r; tp.G[k0] = g; tp.B[k0] = b; }
-                            }
-                            toSend = tp;
-                        }
+                        ZoneColors toSend = (cfg.TestPattern && layout != null) ? preview : shaped;
                         // WQUANTISED so the WLED LUT - cached on the exact gamma - is rebuilt only when
                         // the value actually moves rather than on every frame of the glide.
                         double effGamma = cfg.AdaptiveGamma
@@ -967,8 +951,8 @@ namespace TizenAmbilight
                     // Report `shaped` (what was actually sent), not the raw EMA state: the sample
                     // otherwise omitted the stale-fade dim, the ambient floor and the spatial blur,
                     // so it could disagree with the strip while looking authoritative.
-                    _liveSmoothed = shaped ?? smoothed;
-                    MaybePost(cfg, captureDir, layout, shaped ?? smoothed, st);
+                    _liveSmoothed = preview;
+                    MaybePost(cfg, captureDir, layout, preview, st);
 
                     // ---- RATE CAP --------------------------------------------------------------
                     // Skip whole frames rather than shave work: the capture call dominates a frame,

@@ -288,6 +288,25 @@ namespace TizenAmbilight
             }
         }
 
+        /// <summary>4-edge colour test in canonical zone order: top=red, right=green, bottom=blue, left=yellow.</summary>
+        public static ZoneColors BuildTestPattern(ZoneLayout layout)
+        {
+            if (layout == null) return new ZoneColors(0);
+            var tp = new ZoneColors(layout.Total);
+            int k0 = 0;
+            for (int e = 0; e < 4; e++)
+            {
+                int cnt = (e == 0) ? layout.TopCount : (e == 1) ? layout.RightCount
+                        : (e == 2) ? layout.BottomCount : layout.LeftCount;
+                byte r = (byte)(e == 0 || e == 3 ? 255 : 0);
+                byte g = (byte)(e == 1 || e == 3 ? 255 : 0);
+                byte b = (byte)(e == 2 ? 255 : 0);
+                for (int q = 0; q < cnt && k0 < layout.Total; q++, k0++)
+                { tp.R[k0] = r; tp.G[k0] = g; tp.B[k0] = b; }
+            }
+            return tp;
+        }
+
         /// <summary>Retain the original ring sampling for full strips. For open runs include both
         /// endpoints, so a bottom-only strip does not extrapolate its last LEDs from a distant spot.</summary>
         public int[] SampleZones(int requested)

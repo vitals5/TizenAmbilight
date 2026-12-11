@@ -18,8 +18,8 @@ h2{font-size:14px;margin:0 0 10px;color:#cbd5e1;text-transform:uppercase;letter-
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:10px}
 .stat{background:#11151d;border:1px solid var(--bd);border-radius:8px;padding:8px 10px}
 .stat b{display:block;font-size:11px;color:var(--mut);font-weight:500}.stat span{font-size:13px;font-weight:600}
-.strip{display:flex;gap:3px;margin-top:10px;height:14px;border-radius:6px;overflow:hidden;background:#11151d;border:1px solid var(--bd);padding:2px}
-.strip i{flex:1;display:block;border-radius:3px}
+.previewBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:10px}
+canvas.tv{width:100%;max-width:720px;height:auto;display:block;margin:8px auto 4px;border-radius:10px;background:#090c12;border:1px solid var(--bd);cursor:crosshair}
 .actions{display:flex;flex-wrap:wrap;gap:8px}
 button{cursor:pointer;border:1px solid var(--bd);background:#222a38;color:var(--tx);border-radius:7px;padding:7px 12px;font:inherit;font-weight:600}
 button:hover{border-color:#4b5b78}button.prim{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -48,7 +48,11 @@ summary{cursor:pointer;font-weight:600;color:#cbd5e1}
       </div>
     </div>
     <div class="stats" id="statsGrid"></div>
-    <div class="strip" id="zoneStrip" title="Live-Zonenfarben (Stichprobe)"></div>
+    <div class="previewBar">
+      <div class="hint" id="hoverInfo" style="margin:0">Live-Vorschau (Maus über LED bewegen für Details)</div>
+      <button id="btnView" onclick="toggleView()">Ansicht: TV (mit Offset)</button>
+    </div>
+    <canvas id="tvCanvas" class="tv" width="720" height="396"></canvas>
     <div class="hint" id="barsLine">Schwarzbalken: –</div>
   </div>
 
@@ -165,7 +169,7 @@ summary{cursor:pointer;font-weight:600;color:#cbd5e1}
 <script>
 const INT_BOOL_KEYS=new Set(["mapReverse","adaptiveGamma","bars","barRows"]);
 const STR_KEYS=new Set(["wledIp","captureBackend","controlUrl","probeEndpoint"]);
-let live=true,curStatus={},curCfg={};
+let live=true,stripView=false,curStatus={},curCfg={},ledPoints=[];
 
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
@@ -191,6 +195,70 @@ function updGeom(){
   h.className="hint"+(s>490?" warn":"");
 }
 
+function drawTvPreview(s){
+  const cv=$("#tvCanvas");if(!cv)return;
+  const ctx=cv.getContext("2d"),W=cv.width,H=cv.height;
+  ctx.clearRect(0,0,W,H);
+  const e=s.edges||{},t=+e.top||0,r=+e.right||0,b=+e.bottom||0,l=+e.left||0,N=t+r+b+l;
+  if(N<=0){ledPoints=[];return;}
+  const hex=s.zone_colors_hex||"";
+  const cols=new Array(N);
+  for(let i=0;i<N;i++)cols[i]=(hex.length>=(i+1)*6)?("#"+hex.slice(i*6,i*6+6)):"#1f2937";
+  const off=((+s.map_offset||0)%N+N)%N,rev=!!s.map_reverse;
+  const padX=62,padY=44,rw=W-2*padX,rh=H-2*padY,rx=padX,ry=padY;
+  // Inner screen + active picture vs black bars
+  ctx.fillStyle="#101520";ctx.strokeStyle="#283142";ctx.lineWidth=1.5;
+  ctx.fillRect(rx+14,ry+14,rw-28,rh-28);ctx.strokeRect(rx+14,ry+14,rw-28,rh-28);
+  const br=s.bars||{},dm=(s.last_dims||"").split("x").map(Number);
+  if(br.enabled&&dm.length===2&&dm[0]>0&&dm[1]>0&&br.right>br.left&&br.bottom>br.top){
+    const iw=rw-28,ih=rh-28,ax=rx+14+(br.left/dm[0])*iw,ay=ry+14+(br.top/dm[1])*ih;
+    const aw=((br.right-br.left)/dm[0])*iw,ah=((br.bottom-br.top)/dm[1])*ih;
+    ctx.fillStyle="#172030";ctx.fillRect(ax,ay,aw,ah);ctx.strokeStyle="#334155";ctx.strokeRect(ax,ay,aw,ah);
+  }
+  // Build points in canonical clockwise zone order: top(L->R), right(T->B), bottom(R->L), left(B->T)
+  const pts=[];
+  const pushEdge=(cnt,en,fn)=>{for(let q=0;q<cnt;q++)pts.push({...fn(q,cnt),edge:en,slot:q});};
+  pushEdge(t,"Oben",(q,c)=>({x:rx+((q+.5)/c)*rw,y:ry,w:Math.max(4,rw/c-1.5),h:11,nx:0,ny:-1}));
+  pushEdge(r,"Rechts",(q,c)=>({x:rx+rw,y:ry+((q+.5)/c)*rh,w:11,h:Math.max(4,rh/c-1.5),nx:1,ny:0}));
+  pushEdge(b,"Unten",(q,c)=>({x:rx+(1-(q+.5)/c)*rw,y:ry+rh,w:Math.max(4,rw/c-1.5),h:11,nx:0,ny:1}));
+  pushEdge(l,"Links",(q,c)=>({x:rx,y:ry+(1-(q+.5)/c)*rh,w:11,h:Math.max(4,rh/c-1.5),nx:-1,ny:0}));
+  let led0=null;ledPoints=[];
+  for(let pos=0;pos<pts.length;pos++){
+    const pt=pts[pos];
+    const physLed=stripView?pos:(rev?((off-pos)%N+N)%N:((pos-off)%N+N)%N);
+    const srcIdx=stripView?(((rev?-pos:pos)+off)%N+N)%N:pos;
+    const col=cols[srcIdx];
+    ctx.save();
+    ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=8;
+    ctx.fillRect(pt.x-pt.w/2,pt.y-pt.h/2,pt.w,pt.h);
+    ctx.restore();
+    if(physLed===0)led0={...pt,physLed,col};
+    ledPoints.push({...pt,physLed,col,zoneIdx:srcIdx});
+  }
+  const dirChar=rev?"↺":"↻";
+  if(led0){
+    ctx.strokeStyle="#ffffff";ctx.lineWidth=2;
+    ctx.strokeRect(led0.x-led0.w/2-2,led0.y-led0.h/2-2,led0.w+4,led0.h+4);
+    const lx=Math.max(48,Math.min(W-48,led0.x+led0.nx*30)),ly=Math.max(16,Math.min(H-14,led0.y+led0.ny*22));
+    ctx.font="bold 11px system-ui,sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+    const tag=`LED 0 ${dirChar}`;const tw=ctx.measureText(tag).width+10;
+    ctx.fillStyle="#0f172a";ctx.fillRect(lx-tw/2,ly-9,tw,18);
+    ctx.strokeStyle="#38bdf8";ctx.lineWidth=1;ctx.strokeRect(lx-tw/2,ly-9,tw,18);
+    ctx.fillStyle="#f8fafc";ctx.fillText(tag,lx,ly);
+  }
+  const stPt=pts[off]||pts[0];
+  ctx.fillStyle="#cbd5e1";ctx.font="600 13px system-ui,sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillText(`${s.model||"TV"} · ${s.last_dims||"-"} · Offset ${off} (${rev?"gegen Uhrzeigersinn":"Uhrzeigersinn"})`,W/2,H/2-14);
+  ctx.fillStyle="#94a3b8";ctx.font="12px system-ui,sans-serif";
+  ctx.fillText(`LED 0 startet bei: ${stPt.edge}[${stPt.slot}] · Oben ${t} / Rechts ${r} / Unten ${b} / Links ${l}`,W/2,H/2+8);
+  if(s.test_pattern){
+    ctx.fillStyle="#38bdf8";ctx.font="bold 12px system-ui,sans-serif";
+    ctx.fillText("TESTMUSTER: Oben Rot · Rechts Grün · Unten Blau · Links Gelb",W/2,H/2+30);
+  }
+}
+
+function toggleView(){stripView=!stripView;$("#btnView").textContent=stripView?"Ansicht: WLED-Strip (ab LED 0)":"Ansicht: TV (mit Offset)";drawTvPreview(curStatus);}
+
 function renderStatus(s){
   curStatus=s;
   const bConn=$("#bConn");bConn.textContent="Online";bConn.className="badge ok";
@@ -208,9 +276,7 @@ function renderStatus(s){
   const br=s.bars||{};
   $("#barsLine").textContent=`Schwarzbalken (${br.enabled?"AN":"AUS"}, Rows ${br.row_test?"AN":"AUS"}): aktiv Y=${br.top??0}..${br.bottom??0}, X=${br.left??0}..${br.right??0} (übernommen: ${br.adopted??0})`;
   $("#outNote").textContent=s.output_note||"-";
-  const strip=$("#zoneStrip");
-  const cols=(s.zone_sample_hex||[]).map(x=>x.split("=")[1]).filter(c=>/^#[0-9a-fA-F]{6}$/.test(c||""));
-  strip.innerHTML=cols.length?cols.map(c=>`<i style="background:${c}"></i>`).join(""):"<i></i>";
+  drawTvPreview(s);
   const bo=$("#btnOut");bo.className=s.output_enabled?"on":"";bo.textContent=s.output_enabled?"Ausgabe: AN":"Ausgabe: AUS";
   const bp=$("#btnPause");bp.className=s.paused?"warn":"";bp.textContent=s.paused?"Capture fortsetzen":"Capture pausieren";
   const bt=$("#btnTest");bt.className=s.test_pattern?"on":"";bt.textContent=s.test_pattern?"Testmuster: AN":"Testmuster: AUS";
@@ -258,8 +324,16 @@ function toggleTest(){doAction(curStatus.test_pattern?"test_off":"test_on");}
 function resetCfg(){if(confirm("Alle Laufzeit-Einstellungen auf Standard zurücksetzen?"))doAction("reset_config").then(loadAll);}
 function toggleLive(){live=!live;$("#btnLive").textContent="Auto-Refresh: "+(live?"AN":"AUS");}
 
+$("#tvCanvas").addEventListener("mousemove",ev=>{
+  if(!ledPoints.length)return;
+  const r=ev.target.getBoundingClientRect(),sx=ev.target.width/r.width,sy=ev.target.height/r.height;
+  const mx=(ev.clientX-r.left)*sx,my=(ev.clientY-r.top)*sy;
+  let best=null,bd=1e9;
+  for(const p of ledPoints){const d=(p.x-mx)**2+(p.y-my)**2;if(d<bd){bd=d;best=p;}}
+  $("#hoverInfo").textContent=(best&&bd<900)?`LED #${best.physLed} · ${best.edge}[${best.slot}] · Zone ${best.zoneIdx} · ${best.col}`:"Live-Vorschau (Maus über LED bewegen für Details)";
+});
 loadAll();
-setInterval(()=>{if(live)refreshStatus();},2000);
+setInterval(()=>{if(live)refreshStatus();},1000);
 </script>
 </body>
 </html>

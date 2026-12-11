@@ -264,10 +264,21 @@ namespace TizenAmbilight
             }
         }
 
+        static string PackZoneHex(ZoneColors c)
+        {
+            if (c == null || c.Count <= 0) return "";
+            var sb = new StringBuilder(c.Count * 6);
+            for (int i = 0; i < c.Count; i++)
+                sb.AppendFormat(CultureInfo.InvariantCulture, "{0:x2}{1:x2}{2:x2}", c.R[i], c.G[i], c.B[i]);
+            return sb.ToString();
+        }
+
         static Dictionary<string, object> BuildApiStatus(Config cfg, Stats st)
         {
             ZoneLayout layout = _liveLayout;
             ZoneColors smoothed = _liveSmoothed;
+            ZoneColors preview = (cfg.TestPattern && layout != null)
+                ? ZoneLayout.BuildTestPattern(layout) : smoothed;
             double runSec = (DateTime.UtcNow - st.RunStart).TotalSeconds;
             double winSec = st.Window.Elapsed.TotalSeconds;
             double winFps = winSec > 0 ? st.WindowFrames / winSec : 0.0;
@@ -301,6 +312,8 @@ namespace TizenAmbilight
                 { "led_count", (long)cfg.LedCount },
                 { "band_px", (long)cfg.BandPx },
                 { "band_frac", cfg.BandFrac },
+                { "map_offset", (long)cfg.MapOffset },
+                { "map_reverse", cfg.MapReverse },
                 { "api_port", (long)cfg.ApiPort },
                 { "settings_path", RuntimeSettingsPath },
                 { "config_source", ConfigFile.Source },
@@ -348,19 +361,20 @@ namespace TizenAmbilight
             };
 
             var sample = new List<object>();
-            if (smoothed != null && smoothed.Count > 0 && layout != null && layout.Zones.Length > 0)
+            if (preview != null && preview.Count > 0 && layout != null && layout.Zones.Length > 0)
             {
-                int want = Math.Min(12, smoothed.Count);
+                int want = Math.Min(12, preview.Count);
                 for (int i = 0; i < want; i++)
                 {
-                    int idx = (int)((long)i * smoothed.Count / want);
-                    if (idx >= smoothed.Count) idx = smoothed.Count - 1;
+                    int idx = (int)((long)i * preview.Count / want);
+                    if (idx >= preview.Count) idx = preview.Count - 1;
                     Zone zn = layout.Zones[idx];
                     sample.Add(zn.Edge + "[" + zn.Slot + "]=" +
-                               Colors.Hex(smoothed.R[idx], smoothed.G[idx], smoothed.B[idx]));
+                               Colors.Hex(preview.R[idx], preview.G[idx], preview.B[idx]));
                 }
             }
             w["zone_sample_hex"] = sample;
+            w["zone_colors_hex"] = PackZoneHex(preview);
             w["output_note"] = !cfg.HasWled
                 ? "IDLE: no wledIp configured"
                 : cfg.OutputEnabled
